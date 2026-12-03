@@ -6,7 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,7 +93,11 @@ import com.gentlemanprogramming.gentlemobile.ui.session.ShortcutKey
 import com.gentlemanprogramming.gentlemobile.ui.session.ShortcutPad
 import com.gentlemanprogramming.gentlemobile.ui.session.TerminalKeyBar
 import com.gentlemanprogramming.gentlemobile.ui.session.TerminalSidebar
+import com.gentlemanprogramming.gentlemobile.ui.session.SidebarFilter
+import com.gentlemanprogramming.gentlemobile.ui.session.SidebarTree
+import com.gentlemanprogramming.gentlemobile.ui.session.SidebarView
 import com.gentlemanprogramming.gentlemobile.ui.session.bytes
+import com.gentlemanprogramming.gentlemobile.ui.settings.SidebarSettings
 import com.gentlemanprogramming.gentlemobile.ui.session.formatBytes
 import com.gentlemanprogramming.gentlemobile.ui.theme.Air
 import com.gentlemanprogramming.gentlemobile.ui.theme.AppTheme
@@ -131,11 +137,14 @@ fun TerminalScreen(
     agents: List<AgentDto>,
     currentWorkspaceId: String,
     currentPaneId: String,
+    sidebar: SidebarSettings,
+    onAddWorkspace: () -> Unit,
     onStart: (cols: Int, rows: Int) -> Unit,
     onReconnect: (cols: Int, rows: Int) -> Unit,
     onBack: () -> Unit,
     onCreateTab: () -> Unit,
     onDeleteTab: (PaneSwitcherModel.TabRow) -> Unit,
+    onRenamePane: (paneId: String, label: String) -> Unit,
     onPaneSelected: (PaneSwitcherModel.Row) -> Unit,
     onCamera: () -> Unit,
     onPickImage: () -> Unit,
@@ -498,6 +507,13 @@ fun TerminalScreen(
                 agents = agents,
                 currentWorkspaceId = currentWorkspaceId,
                 currentPaneId = currentPaneId,
+                settings = sidebar,
+                tabLabels = tabRows.associate { it.tabId to it.label },
+                onLongPressAgent = {
+                    sidebarOpen = false
+                    paneSheet = true
+                },
+                onAddWorkspace = onAddWorkspace,
                 onDismiss = { sidebarOpen = false },
             )
         }
@@ -518,6 +534,7 @@ fun TerminalScreen(
                 onCreateTab()
             },
             onDeleteTab = onDeleteTab,
+            onRenamePane = onRenamePane,
         )
     }
 }
@@ -1273,7 +1290,7 @@ private fun TerminalAttachmentRow(
  *  action, the panes under each, and a `+` that creates a tab. Picking a
  *  pane focuses it on the host; deleting a tab kills its processes, so it
  *  asks first — and the workspace's last tab is refused, never deleted. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun TerminalPaneSheet(
     rows: List<PaneSwitcherModel.Row>,
@@ -1283,8 +1300,10 @@ private fun TerminalPaneSheet(
     onPick: (PaneSwitcherModel.Row) -> Unit,
     onCreateTab: () -> Unit,
     onDeleteTab: (PaneSwitcherModel.TabRow) -> Unit,
+    onRenamePane: (paneId: String, label: String) -> Unit,
 ) {
     val p = LocalPalette.current
+    var renameTarget by remember { mutableStateOf<PaneSwitcherModel.Row?>(null) }
     var pendingDelete by remember { mutableStateOf<PaneSwitcherModel.TabRow?>(null) }
     var refusedLast by remember { mutableStateOf(false) }
     ModalBottomSheet(
@@ -1335,7 +1354,10 @@ private fun TerminalPaneSheet(
                             .fillMaxWidth()
                             .heightIn(min = 44.dp)
                             .padding(start = 16.dp)
-                            .clickable { onPick(row) },
+                            .combinedClickable(
+                                onClick = { onPick(row) },
+                                onLongClick = { renameTarget = row },
+                            ),
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -1385,6 +1407,42 @@ private fun TerminalPaneSheet(
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+    renameTarget?.let { target ->
+        var label by remember(target) { mutableStateOf(target.title) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text(stringResource(R.string.terminal_rename_pane), fontWeight = FontWeight.SemiBold) },
+            text = {
+                BasicTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = p.text,
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    cursorBrush = SolidColor(p.accent),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRenamePane(target.paneId, label)
+                    renameTarget = null
+                }) {
+                    Text(stringResource(R.string.hosts_rename_save), color = p.accent, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) {
+                    Text(stringResource(R.string.set_cancel), color = p.muted)
+                }
+            },
+            containerColor = p.surfaceRaised,
+            titleContentColor = MaterialTheme.colorScheme.onBackground,
+            textContentColor = p.text,
+        )
     }
     pendingDelete?.let { tab ->
         AlertDialog(
@@ -1441,15 +1499,32 @@ private fun paneStateWord(row: PaneSwitcherModel.Row): String = when (val state 
  * disturb the desktop session (L22–L25), so the note says exactly that.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun TerminalWorkspacesSidebar(
     workspaces: List<WorkspaceRowDto>,
     agents: List<AgentDto>,
     currentWorkspaceId: String,
     currentPaneId: String,
+    settings: SidebarSettings,
+    tabLabels: Map<String, String>,
+    onLongPressAgent: () -> Unit,
+    onAddWorkspace: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val rows = TerminalSidebar.rows(workspaces, agents, currentWorkspaceId, currentPaneId)
+    val addWorkspaceLabel = stringResource(R.string.ws_add)
+    var collapsed by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var query by remember { mutableStateOf("") }
+    var drawerView by remember { mutableStateOf(SidebarView.SPACES) }
+    val spaces = SidebarTree.tree(
+        workspaces = workspaces,
+        agents = agents,
+        tabLabels = tabLabels,
+        currentWorkspaceId = currentWorkspaceId,
+        currentPaneId = currentPaneId,
+        settings = settings,
+        collapsed = collapsed,
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1483,75 +1558,173 @@ private fun TerminalWorkspacesSidebar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(44.dp)
+                        .clickable(onClick = onAddWorkspace)
+                        .semantics { contentDescription = addWorkspaceLabel },
+                ) {
+                    Text("+", color = palette.accent, fontSize = 20.sp)
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
                         .clickable(onClick = onDismiss),
                 ) {
                     Text("✕", color = palette.muted, fontSize = 15.sp)
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.cd_sidebar_readonly),
-                color = palette.muted,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                modifier = Modifier.padding(horizontal = Air.SIDE_DP.dp, vertical = 4.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            rows.forEach { row ->
-                when (row) {
-                    is TerminalSidebar.Row.Workspace -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = Air.TOUCH_DP.dp)
-                                .background(if (row.current) palette.selection else Color.Transparent)
-                                .padding(horizontal = Air.SIDE_DP.dp),
-                        ) {
-                            Text(
-                                text = row.label,
-                                color = if (row.current) palette.accent else MaterialTheme.colorScheme.onBackground,
-                                fontSize = Air.ROW_NAME_SP.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (row.branch != null) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Air.SIDE_DP.dp),
+            ) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = palette.text,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    cursorBrush = SolidColor(palette.accent),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        Box {
+                            if (query.isEmpty()) {
                                 Text(
-                                    text = row.branch,
+                                    text = stringResource(R.string.cd_sidebar_search),
                                     color = palette.muted,
-                                    fontSize = 11.sp,
+                                    fontSize = 13.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    maxLines = 1,
                                 )
                             }
+                            inner()
+                        }
+                    },
+                )
+                BarIcon(
+                    drawable = R.drawable.ic_pane,
+                    description = stringResource(R.string.cd_sidebar_view_spaces),
+                    selected = drawerView == SidebarView.SPACES,
+                    onClick = { drawerView = SidebarView.SPACES },
+                )
+                BarIcon(
+                    drawable = R.drawable.ic_chat,
+                    description = stringResource(R.string.cd_sidebar_view_agents),
+                    selected = drawerView == SidebarView.AGENTS,
+                    onClick = { drawerView = SidebarView.AGENTS },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            if (drawerView == SidebarView.AGENTS) {
+                val running = SidebarFilter.agents(spaces, query)
+                if (running.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.cd_sidebar_no_agents),
+                        color = palette.muted,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = Air.SIDE_DP.dp, vertical = 8.dp),
+                    )
+                }
+                running.forEach { entry ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Air.TOUCH_DP.dp)
+                            .padding(horizontal = Air.SIDE_DP.dp),
+                    ) {
+                        Text(
+                            text = entry.agent.title,
+                            color = if (entry.agent.current) palette.accent else palette.text,
+                            fontSize = Air.ROW_NAME_SP.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = entry.spaceLabel,
+                            color = palette.muted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                return@Column
+            }
+            SidebarFilter.spaces(spaces, query).forEach { space ->
+                val statusWord = space.statusWord?.let { stringResource(it) }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Air.TOUCH_DP.dp)
+                            .background(if (space.current) palette.selection else Color.Transparent)
+                            .clickable {
+                                collapsed =
+                                    if (space.id in collapsed) collapsed - space.id else collapsed + space.id
+                            }
+                            .padding(horizontal = Air.SIDE_DP.dp),
+                    ) {
+                        Text(
+                            text = if (space.expanded) "\u25BE" else "\u25B8",
+                            color = palette.muted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        Text(
+                            text = space.label,
+                            color = if (space.current) palette.accent else MaterialTheme.colorScheme.onBackground,
+                            fontSize = Air.ROW_NAME_SP.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (statusWord != null) {
+                            Text(
+                                text = statusWord,
+                                color = palette.muted,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
                         }
                     }
-                    is TerminalSidebar.Row.Agent -> {
-                        val statusWord = WorkspacesModel.statusWordRes(row.agent.status)
-                            ?.let { stringResource(it) }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = Air.TOUCH_DP.dp)
-                                .padding(start = Air.SIDE_DP.dp * 2, end = Air.SIDE_DP.dp),
-                        ) {
-                            Text(
-                                text = row.title,
-                                color = if (row.current) palette.accent else palette.text,
-                                fontSize = Air.ROW_NAME_SP.sp,
-                                fontWeight = if (row.current) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (statusWord != null) {
+                    if (space.branch != null) {
+                        Text(
+                            text = space.branch,
+                            color = palette.muted,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = Air.SIDE_DP.dp * 2, bottom = 2.dp),
+                        )
+                    }
+                    if (space.expanded) {
+                        space.agents.forEach { agent ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Air.TOUCH_DP.dp)
+                                    .padding(start = Air.SIDE_DP.dp * 2, end = Air.SIDE_DP.dp)
+                                    .combinedClickable(
+                                        onClick = {},
+                                        onLongClick = onLongPressAgent,
+                                    ),
+                            ) {
                                 Text(
-                                    text = statusWord,
-                                    color = palette.muted,
-                                    fontSize = 11.sp,
+                                    text = agent.title,
+                                    color = if (agent.current) palette.accent else palette.text,
+                                    fontSize = Air.ROW_NAME_SP.sp,
+                                    fontWeight = if (agent.current) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                         }
