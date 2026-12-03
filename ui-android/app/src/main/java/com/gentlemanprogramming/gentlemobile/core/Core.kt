@@ -759,6 +759,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_gentle_mobile_core_checksum_method_companionconnection_read_pane(
     ): Int
+    external fun uniffi_gentle_mobile_core_checksum_method_companionconnection_rename_pane(
+    ): Int
     external fun uniffi_gentle_mobile_core_checksum_method_companionconnection_resize_surface(
     ): Int
     external fun uniffi_gentle_mobile_core_checksum_method_companionconnection_send_keys(
@@ -864,6 +866,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_gentle_mobile_core_fn_method_companionconnection_read_pane(`ptr`: Long,`paneId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_gentle_mobile_core_fn_method_companionconnection_rename_pane(`ptr`: Long,`paneId`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_gentle_mobile_core_fn_method_companionconnection_resize_surface(`ptr`: Long,`cols`: Short,`rows`: Short,`cellWidthPx`: Int,`cellHeightPx`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_gentle_mobile_core_fn_method_companionconnection_send_keys(`ptr`: Long,`paneId`: RustBuffer.ByValue,`keys`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1133,7 +1137,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_gentle_mobile_core_checksum_method_companionconnection_disconnect() and 0xFFFF) != 44485) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_gentle_mobile_core_checksum_method_companionconnection_focus_pane() and 0xFFFF) != 18115) {
+    if ((lib.uniffi_gentle_mobile_core_checksum_method_companionconnection_focus_pane() and 0xFFFF) != 58487) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_gentle_mobile_core_checksum_method_companionconnection_focus_tab() and 0xFFFF) != 9264) {
@@ -1164,6 +1168,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_gentle_mobile_core_checksum_method_companionconnection_read_pane() and 0xFFFF) != 64048) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_gentle_mobile_core_checksum_method_companionconnection_rename_pane() and 0xFFFF) != 30851) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_gentle_mobile_core_checksum_method_companionconnection_resize_surface() and 0xFFFF) != 12629) {
@@ -1758,13 +1765,6 @@ public interface CompanionConnectionInterface {
      */
     fun `disconnect`()
     
-    /**
-     * Focus one pane of the current workspace (the pane switcher, T36):
-     * the daemon's own `pane.focus {pane_id}`, the same switch tapping a
-     * pane in the herdr TUI does. Verified live on protocol 22: a shell
-     * pane is focusable too, and the surface stream follows, so the
-     * pane the phone sees and keys is the pane the human picked.
-     */
     fun `focusPane`(`paneId`: kotlin.String)
     
     /**
@@ -1842,6 +1842,15 @@ public interface CompanionConnectionInterface {
      * instead of an empty pane.
      */
     fun `readPane`(`paneId`: kotlin.String): PaneReadDto
+    
+    /**
+     * Focus one pane of the current workspace (the pane switcher, T36):
+     * the daemon's own `pane.focus {pane_id}`, the same switch tapping a
+     * pane in the herdr TUI does. Verified live on protocol 22: a shell
+     * pane is focusable too, and the surface stream follows, so the
+     * pane the phone sees and keys is the pane the human picked.
+     */
+    fun `renamePane`(`paneId`: kotlin.String, `label`: kotlin.String)
     
     /**
      * Ask the daemon to re-render at a new surface size (S28-3): the grid
@@ -2079,13 +2088,6 @@ open class CompanionConnection: Disposable, AutoCloseable, CompanionConnectionIn
     
 
     
-    /**
-     * Focus one pane of the current workspace (the pane switcher, T36):
-     * the daemon's own `pane.focus {pane_id}`, the same switch tapping a
-     * pane in the herdr TUI does. Verified live on protocol 22: a shell
-     * pane is focusable too, and the surface stream follows, so the
-     * pane the phone sees and keys is the pane the human picked.
-     */
     @Throws(CompanionException::class)override fun `focusPane`(`paneId`: kotlin.String)
         = 
     callWithHandle {
@@ -2292,6 +2294,28 @@ open class CompanionConnection: Disposable, AutoCloseable, CompanionConnectionIn
     }
     )
     }
+    
+
+    
+    /**
+     * Focus one pane of the current workspace (the pane switcher, T36):
+     * the daemon's own `pane.focus {pane_id}`, the same switch tapping a
+     * pane in the herdr TUI does. Verified live on protocol 22: a shell
+     * pane is focusable too, and the surface stream follows, so the
+     * pane the phone sees and keys is the pane the human picked.
+     */
+    @Throws(CompanionException::class)override fun `renamePane`(`paneId`: kotlin.String, `label`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CompanionException) { _status ->
+    UniffiLib.uniffi_gentle_mobile_core_fn_method_companionconnection_rename_pane(
+        it,
+        
+        FfiConverterString.lower(`paneId`),
+        FfiConverterString.lower(`label`),_status)
+}
+    }
+    
     
 
     
@@ -3412,6 +3436,19 @@ data class AgentDto (
      * by when one workspace is selected (S26-2).
      */
     val `workspaceId`: kotlin.String
+    , 
+    /**
+     * The tab the agent's pane lives in, so a caller can show the multiplexer's
+     * own name for it (the host publishes tab labels, the agent does not).
+     */
+    val `tabId`: kotlin.String
+    , 
+    /**
+     * The host's state-change sequence for this agent: monotonic per agent, so
+     * "most recent activity first" is an ordering, not a clock (herdr publishes
+     * no timestamp).
+     */
+    val `stateChangeSeq`: kotlin.ULong
     
 ){
     
@@ -3435,6 +3472,8 @@ public object FfiConverterTypeAgentDto: FfiConverterRustBuffer<AgentDto> {
             FfiConverterBoolean.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
@@ -3445,7 +3484,9 @@ public object FfiConverterTypeAgentDto: FfiConverterRustBuffer<AgentDto> {
             FfiConverterOptionalString.allocationSize(value.`cwd`) +
             FfiConverterBoolean.allocationSize(value.`focused`) +
             FfiConverterString.allocationSize(value.`paneId`) +
-            FfiConverterString.allocationSize(value.`workspaceId`)
+            FfiConverterString.allocationSize(value.`workspaceId`) +
+            FfiConverterString.allocationSize(value.`tabId`) +
+            FfiConverterULong.allocationSize(value.`stateChangeSeq`)
     )
 
     override fun write(value: AgentDto, buf: ByteBuffer) {
@@ -3456,6 +3497,8 @@ public object FfiConverterTypeAgentDto: FfiConverterRustBuffer<AgentDto> {
             FfiConverterBoolean.write(value.`focused`, buf)
             FfiConverterString.write(value.`paneId`, buf)
             FfiConverterString.write(value.`workspaceId`, buf)
+            FfiConverterString.write(value.`tabId`, buf)
+            FfiConverterULong.write(value.`stateChangeSeq`, buf)
     }
 }
 

@@ -24,6 +24,7 @@ class SettingsAreasTest {
                 SettingsArea.TYPEFACE,
                 SettingsArea.TERMINAL_FONT,
                 SettingsArea.SHORTCUTS,
+                SettingsArea.SIDEBAR,
                 SettingsArea.ADVANCED,
                 SettingsArea.ABOUT,
             ),

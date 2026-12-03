@@ -339,6 +339,19 @@ pub fn pane_focus_params(pane_id: &str) -> Value {
     json!({ "pane_id": pane_id })
 }
 
+/// `pane.rename` parameters, measured from `herdr api schema --json` (protocol
+/// 22): `{ "pane_id": String (required), "label": String|null }` — a null label
+/// clears the name.
+pub fn pane_rename_params(pane_id: &str, label: Option<&str>) -> Value {
+    json!({ "pane_id": pane_id, "label": label })
+}
+
+/// Map a `pane.rename` reply: the daemon answers the pane's own row, the same
+/// `pane_info` shape `pane.focus` and `pane.get` return.
+pub fn parse_pane_rename(response: &Value) -> std::result::Result<(), RequestError> {
+    parse_pane_focus(response)
+}
+
 /// Map a `pane.focus` reply: the daemon answers `pane_info`, the focused
 /// pane's own row — the same shape `pane.get` returns.
 pub fn parse_pane_focus(response: &Value) -> std::result::Result<(), RequestError> {
@@ -438,6 +451,8 @@ pub const METHOD_TAB_FOCUS: &str = "tab.focus";
 pub const METHOD_TAB_CREATE: &str = "tab.create";
 pub const METHOD_TAB_CLOSE: &str = "tab.close";
 pub const METHOD_PANE_FOCUS: &str = "pane.focus";
+/// `pane.rename` (protocol 22): the pane row's label.
+pub const METHOD_PANE_RENAME: &str = "pane.rename";
 pub const METHOD_WORKTREE_LIST: &str = "worktree.list";
 
 /// One workspace as `workspace.list` reports it. Shapes measured live on
@@ -1445,6 +1460,18 @@ fn tab_close_refusal_names_the_tab_code() {
         RequestError::Refused { code, .. } => assert_eq!(code, "tab_not_found"),
         other => panic!("expected RequestError::Refused, got {other:?}"),
     }
+}
+
+fn pane_rename_params_carry_the_pane_and_its_label() {
+    assert_eq!(
+        pane_rename_params("w1:p1", Some("build")),
+        json!({ "pane_id": "w1:p1", "label": "build" }),
+    );
+    // A null label is how the daemon clears the pane's own name.
+    assert_eq!(
+        pane_rename_params("w1:p1", None),
+        json!({ "pane_id": "w1:p1", "label": null }),
+    );
 }
 
 #[test]

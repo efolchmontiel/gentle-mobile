@@ -14,6 +14,7 @@ enum class SettingsArea {
     TYPEFACE,
     TERMINAL_FONT,
     SHORTCUTS,
+    SIDEBAR,
     ADVANCED,
     ABOUT,
 }
@@ -42,6 +43,7 @@ object SettingsAreas {
         SettingsArea.TYPEFACE,
         SettingsArea.TERMINAL_FONT,
         SettingsArea.SHORTCUTS,
+        SettingsArea.SIDEBAR,
         SettingsArea.ADVANCED,
         SettingsArea.ABOUT,
     )

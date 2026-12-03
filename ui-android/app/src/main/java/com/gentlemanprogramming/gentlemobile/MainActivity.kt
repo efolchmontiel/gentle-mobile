@@ -225,6 +225,8 @@ import com.gentlemanprogramming.gentlemobile.ui.settings.SettingsScreen
 import com.gentlemanprogramming.gentlemobile.ui.settings.mapHooksStatus
 import com.gentlemanprogramming.gentlemobile.ui.settings.AdvancedSettings
 import com.gentlemanprogramming.gentlemobile.ui.settings.AdvancedSettingsStore
+import com.gentlemanprogramming.gentlemobile.ui.settings.SidebarSettings
+import com.gentlemanprogramming.gentlemobile.ui.settings.SidebarSettingsStore
 import com.gentlemanprogramming.gentlemobile.ui.settings.ShortcutPadStore
 import com.gentlemanprogramming.gentlemobile.ui.settings.ShortcutsScreen
 import com.gentlemanprogramming.gentlemobile.ui.settings.VozScreen
@@ -361,6 +363,10 @@ class MainActivity : FragmentActivity() {
                 AdvancedSettingsStore(SharedPreferencesStore(this@MainActivity))
             }
             var advanced by remember { mutableStateOf(advancedStore.load()) }
+            val sidebarStore = remember {
+                SidebarSettingsStore(SharedPreferencesStore(this@MainActivity))
+            }
+            var sidebar by remember { mutableStateOf(sidebarStore.load()) }
             val shortcutPadStore = remember {
                 ShortcutPadStore(SharedPreferencesStore(this@MainActivity))
             }
@@ -460,6 +466,7 @@ class MainActivity : FragmentActivity() {
                         followThePhone = followThePhone,
                         language = language,
                         advanced = advanced,
+                        sidebar = sidebar,
                         shortcutPad = shortcutPad,
                         voz = voz,
                         openAgentPane = openAgentPane,
@@ -486,6 +493,10 @@ class MainActivity : FragmentActivity() {
                         onSetAdvanced = { settings ->
                             advanced = settings
                             advancedStore.save(settings)
+                        },
+                        onSetSidebar = { settings ->
+                            sidebar = settings
+                            sidebarStore.save(settings)
                         },
                         onSetShortcutPad = { pad ->
                             shortcutPad = pad
@@ -783,12 +794,14 @@ fun ConnectScreen(
     followThePhone: Boolean,
     language: AppLanguage,
     advanced: AdvancedSettings,
+    sidebar: SidebarSettings,
     shortcutPad: ShortcutPad,
     voz: VozSettings,
     onSetLanguage: (AppLanguage) -> Unit,
     onSelectTheme: (AppTheme) -> Unit,
     onSetFollowThePhone: (Boolean) -> Unit,
     onSetAdvanced: (AdvancedSettings) -> Unit,
+    onSetSidebar: (SidebarSettings) -> Unit,
     onSetShortcutPad: (ShortcutPad) -> Unit,
     onSetVoz: (VozSettings) -> Unit,
     openAgentPane: androidx.compose.runtime.MutableState<String?>,
@@ -1404,9 +1417,11 @@ fun ConnectScreen(
             followThePhone = followThePhone,
             language = language,
             advanced = advanced,
+            sidebar = sidebar,
             onSetFollowThePhone = onSetFollowThePhone,
             onSetLanguage = onSetLanguage,
             onSetAdvanced = onSetAdvanced,
+            onSetSidebar = onSetSidebar,
             connected = screen.ui is UiState.Connected,
             notificationsGranted = notificationsGranted,
             onOpenThemes = { route = Route.Themes },
@@ -3023,6 +3038,23 @@ fun ConnectScreen(
                             }
                         }
                     },
+                    onRenamePane = { paneId, label ->
+                        val connection = current.connection
+                        val generation = screen.generation
+                        executor.execute {
+                            val failure = try {
+                                connection.renamePane(paneId, label)
+                                null
+                            } catch (error: Exception) {
+                                describe(context, error)
+                            }
+                            mainHandler.post {
+                                if (screen.generation == generation) {
+                                    sessionUi.tabError = failure
+                                }
+                            }
+                        }
+                    },
                     onDeleteTab = { tabRow ->
                         val connection = current.connection
                         val generation = screen.generation
@@ -3081,6 +3113,20 @@ fun ConnectScreen(
                     onUseComposerChange = { onSetAdvanced(advanced.copy(useComposer = it)) },
                     sendOnEnter = advanced.sendOnEnter,
                     shortcutPad = shortcutPad,
+                    sidebar = sidebar,
+                    onAddWorkspace = {
+                        // Adding a workspace leaves the terminal the same way the
+                        // back arrow does: the session is closed first, because
+                        // the workspaces screen only renders on a live connection.
+                        screen.terminalSession?.closeSession()
+                        screen.terminalSession = null
+                        screen.terminalError = null
+                        screen.generation += 1
+                        screen.ui = UiState.Connected(current.connection, snapshot = null)
+                        poll(screen, current.connection, screen.generation)
+                        route = Route.Workspaces
+                        openBrowse(screen, current.connection)
+                    },
                     dictationEngine = resolvedEngine,
                     autoSend = voz.autoSend,
                     activeModelPath = activeModelPath,
@@ -4883,6 +4929,7 @@ private fun ConnectScreenPreview() {
             followThePhone = false,
             language = AppLanguage.ENGLISH,
             advanced = AdvancedSettings(),
+            sidebar = SidebarSettings(),
             shortcutPad = ShortcutPad.DEFAULT,
             voz = VozSettings(),
             onSetLanguage = {},
@@ -4890,6 +4937,7 @@ private fun ConnectScreenPreview() {
             onSelectTheme = {},
             onSetFollowThePhone = {},
             onSetAdvanced = {},
+            onSetSidebar = {},
             onSetShortcutPad = {},
             onSetVoz = {},
         )

@@ -32,6 +32,8 @@ class WorkspaceTabsModelTest {
         focused = false,
         paneId = paneId,
         workspaceId = workspaceId,
+        tabId = "$workspaceId:t1",
+        stateChangeSeq = 0uL,
     )
 
     // --- tabsOfWorkspace ----------------------------------------------------------

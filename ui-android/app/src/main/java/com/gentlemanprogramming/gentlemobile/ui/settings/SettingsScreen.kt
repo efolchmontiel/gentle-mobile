@@ -100,9 +100,11 @@ fun SettingsScreen(
     followThePhone: Boolean,
     language: AppLanguage,
     advanced: AdvancedSettings,
+    sidebar: SidebarSettings,
     onSetFollowThePhone: (Boolean) -> Unit,
     onSetLanguage: (AppLanguage) -> Unit,
     onSetAdvanced: (AdvancedSettings) -> Unit,
+    onSetSidebar: (SidebarSettings) -> Unit,
     connected: Boolean,
     /** T15 (S11): the notification permission as the device holds it —
      *  `null` below Android 13, where there is nothing to deny. */
@@ -374,6 +376,67 @@ fun SettingsScreen(
                 sub = stringResource(R.string.shortcuts_intro),
                 onClick = onOpenShortcuts,
                 trailing = { Text("\u203A", color = p.muted, fontSize = 15.sp) },
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SettingsCard(
+            title = stringResource(R.string.set_area_sidebar),
+            sub = stringResource(R.string.set_area_sidebar_sub),
+            iconGlyph = "\u25A4",
+        ) {
+            SettingRow(
+                name = stringResource(R.string.set_sidebar_show_panes_unnested),
+                sub = stringResource(R.string.set_sidebar_show_panes_unnested_sub),
+                trailing = { DisabledSwitch(checked = false) },
+            )
+            SettingRow(
+                name = stringResource(R.string.set_sidebar_sort_agents),
+                sub = stringResource(R.string.set_sidebar_sort_agents_sub),
+                trailing = {
+                    GateSwitch(
+                        checked = sidebar.sortAgents,
+                        enabled = true,
+                        onToggle = { onSetSidebar(sidebar.copy(sortAgents = it)) },
+                    )
+                },
+            )
+            SettingRow(
+                name = stringResource(R.string.set_sidebar_sort_spaces),
+                sub = stringResource(R.string.set_sidebar_sort_spaces_sub),
+                trailing = {
+                    GateSwitch(
+                        checked = sidebar.sortSpaces,
+                        enabled = true,
+                        onToggle = { onSetSidebar(sidebar.copy(sortSpaces = it)) },
+                    )
+                },
+            )
+            SettingRow(
+                name = stringResource(R.string.set_sidebar_use_tab_names),
+                sub = stringResource(R.string.set_sidebar_use_tab_names_sub),
+                trailing = {
+                    GateSwitch(
+                        checked = sidebar.useTabNames,
+                        enabled = true,
+                        onToggle = { onSetSidebar(sidebar.copy(useTabNames = it)) },
+                    )
+                },
+            )
+            SettingRow(
+                name = stringResource(R.string.set_sidebar_show_agent_details),
+                sub = stringResource(R.string.set_sidebar_show_agent_details_sub),
+                trailing = { DisabledSwitch(checked = false) },
+            )
+            SettingRow(
+                name = stringResource(R.string.set_sidebar_show_context_used),
+                sub = stringResource(R.string.set_sidebar_show_context_used_sub),
+                trailing = { DisabledSwitch(checked = false) },
+            )
+            SettingRow(
+                name = stringResource(R.string.set_sidebar_open_by_default),
+                sub = stringResource(R.string.set_sidebar_open_by_default_sub),
+                trailing = { DisabledSwitch(checked = false) },
             )
         }
 

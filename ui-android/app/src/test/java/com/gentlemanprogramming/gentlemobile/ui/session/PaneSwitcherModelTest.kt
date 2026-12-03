@@ -24,7 +24,17 @@ class PaneSwitcherModelTest {
         TabDto(id = id, workspaceId = "w1", number = number.toULong(), label = label, focused = focused)
 
     private fun agent(pane: String, cwd: String? = "/repo/app", name: String = "pi", status: AgentStatusDto = AgentStatusDto.IDLE) =
-        AgentDto(name = name, kind = null, status = status, cwd = cwd, focused = false, paneId = pane, workspaceId = "w1")
+        AgentDto(
+            name = name,
+            kind = null,
+            status = status,
+            cwd = cwd,
+            focused = false,
+            paneId = pane,
+            workspaceId = "w1",
+            tabId = "w1:t1",
+            stateChangeSeq = 0uL,
+        )
 
     @Test
     fun `rows come in the daemon's tab order, panes within a tab in snapshot order`() {

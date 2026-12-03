@@ -26,6 +26,8 @@ class WorkspacesModelTest {
         focused = false,
         paneId = paneId,
         workspaceId = workspaceId,
+        tabId = "$workspaceId:t1",
+        stateChangeSeq = 0uL,
     )
 
     // --- agentsInWorkspace (S26-2) ---------------------------------------------
