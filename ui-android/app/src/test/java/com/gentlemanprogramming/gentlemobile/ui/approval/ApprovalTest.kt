@@ -97,6 +97,8 @@ class ApprovalTest {
         focused = false,
         paneId = paneId,
         workspaceId = "ws1",
+        tabId = "ws1:t1",
+        stateChangeSeq = 0uL,
     )
 
     @Test

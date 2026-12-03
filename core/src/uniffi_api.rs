@@ -101,6 +101,13 @@ pub struct AgentDto {
     /// The workspace the agent's pane belongs to — the key the inbox filters
     /// by when one workspace is selected (S26-2).
     pub workspace_id: String,
+    /// The tab the agent's pane lives in, so a caller can show the multiplexer's
+    /// own name for it (the host publishes tab labels, the agent does not).
+    pub tab_id: String,
+    /// The host's state-change sequence for this agent: monotonic per agent, so
+    /// "most recent activity first" is an ordering, not a clock (herdr publishes
+    /// no timestamp).
+    pub state_change_seq: u64,
 }
 
 /// One full snapshot in plain DTOs.
@@ -1379,6 +1386,18 @@ impl CompanionConnection {
     /// pane in the herdr TUI does. Verified live on protocol 22: a shell
     /// pane is focusable too, and the surface stream follows, so the
     /// pane the phone sees and keys is the pane the human picked.
+    pub fn rename_pane(&self, pane_id: String, label: String) -> Result<(), CompanionError> {
+        let inner = self.inner.lock().map_err(|_| CompanionError::Transport {
+            detail: "the connection is not available".to_owned(),
+        })?;
+        let connection = inner
+            .as_ref()
+            .ok_or(CompanionError::Transport { detail: "the connection is closed".to_owned() })?;
+        let label = label.trim();
+        let label = if label.is_empty() { None } else { Some(label) };
+        connection.pane_rename(&pane_id, label).map_err(CompanionError::from)
+    }
+
     pub fn focus_pane(&self, pane_id: String) -> Result<(), CompanionError> {
         let inner = self.inner.lock().map_err(|_| CompanionError::Transport {
             detail: "the connection is not available".to_owned(),
@@ -1834,6 +1853,8 @@ pub(crate) fn agent_dto(agent: &ClientShellAgent, cwd: Option<&str>) -> AgentDto
         focused: agent.focused,
         pane_id: agent.pane_id.clone(),
         workspace_id: agent.workspace_id.clone(),
+        tab_id: agent.tab_id.clone(),
+        state_change_seq: agent.state_change_seq,
     }
 }
 

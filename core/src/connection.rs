@@ -730,6 +730,27 @@ impl Connection {
         })
     }
 
+    /// Rename one pane (`pane.rename {pane_id, label}`, measured from
+    /// `herdr api schema --json`, protocol 22): a null label clears the name.
+    pub fn pane_rename(
+        &self,
+        pane_id: &str,
+        label: Option<&str>,
+    ) -> std::result::Result<(), crate::requests::HubError> {
+        let hub = self
+            .requests
+            .as_ref()
+            .ok_or(crate::requests::HubError::Request(crate::requests::RequestError::Disconnected))?;
+        hub.request(
+            crate::requests::METHOD_PANE_RENAME,
+            crate::requests::pane_rename_params(pane_id, label),
+            crate::requests::REQUEST_TIMEOUT,
+        )
+        .and_then(|value| {
+            crate::requests::parse_pane_rename(&value).map_err(crate::requests::HubError::Request)
+        })
+    }
+
     /// Re-render at a new surface size (S28-3): the grid the card's own
     /// geometry derived (cols × rows in cells) and the cell size it renders
     /// at, in pixels — the daemon needs the cell dimensions to reflow the
