@@ -182,6 +182,7 @@
     <!-- T36: the pane switcher — the strip on the card opens the workspace's pane sheet -->
     <string name="session_panes">Panes</string>
     <string name="session_pane_shell">shell</string>
+    <string name="terminal_rename_pane">Rename pane</string>
     <string name="terminal_reconnect">Reconnect</string>
     <string name="terminal_new_tab">New tab</string>
     <string name="cd_delete_tab">Delete tab</string>
@@ -215,6 +216,10 @@
     <string name="cd_pad">Open the floating key pad</string>
     <string name="cd_branches">Show the workspaces of the host</string>
     <string name="cd_sidebar_title">Workspaces</string>
+    <string name="cd_sidebar_search">Search spaces…</string>
+    <string name="cd_sidebar_view_spaces">Show the spaces</string>
+    <string name="cd_sidebar_view_agents">Show the running agents</string>
+    <string name="cd_sidebar_no_agents">No agent is running.</string>
     <string name="cd_sidebar_readonly">Switching workspaces would disturb the desktop session — this list is read-only.</string>
     <string name="cd_clipboard">Paste from the clipboard</string>
     <string name="cd_clipboard_empty">The clipboard is empty.</string>
@@ -346,6 +351,22 @@
     <string name="set_area_terminal_font_sub">The terminal and the draft field, on this device.</string>
     <string name="set_area_advanced">Advanced</string>
     <string name="set_area_advanced_sub">Terminal behaviour that is real and wired.</string>
+    <string name="set_area_sidebar">Sidebar</string>
+    <string name="set_area_sidebar_sub">What the sidebar shows and how it is ordered.</string>
+    <string name="set_sidebar_show_panes_unnested">Show panes unnested</string>
+    <string name="set_sidebar_show_panes_unnested_sub">Show panes directly under the spaces — the phone only knows the current space\'s panes.</string>
+    <string name="set_sidebar_sort_agents">Sort agents</string>
+    <string name="set_sidebar_sort_agents_sub">Most recent activity first, within each space.</string>
+    <string name="set_sidebar_sort_spaces">Sort spaces</string>
+    <string name="set_sidebar_sort_spaces_sub">Spaces that need attention first.</string>
+    <string name="set_sidebar_use_tab_names">Use tab names</string>
+    <string name="set_sidebar_use_tab_names_sub">Multiplexer names instead of agent titles.</string>
+    <string name="set_sidebar_show_agent_details">Show agent details</string>
+    <string name="set_sidebar_show_agent_details_sub">Model and context under the agent rows — the host publishes neither the model nor the context.</string>
+    <string name="set_sidebar_show_context_used">Show context as used</string>
+    <string name="set_sidebar_show_context_used_sub">Show what is used instead of what is left — the host does not publish context usage.</string>
+    <string name="set_sidebar_open_by_default">Open by default</string>
+    <string name="set_sidebar_open_by_default_sub">Shows the sidebar when there is room next to the terminal — a phone has no room next to it, so this stays off.</string>
     <string name="set_advanced_group_cursor">Cursor</string>
     <string name="set_advanced_group_input">Input</string>
     <string name="set_advanced_group_behaviour">Behaviour</string>

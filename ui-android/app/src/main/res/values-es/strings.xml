@@ -184,6 +184,7 @@
     <!-- T36: el selector de paneles — la tira de la tarjeta abre la hoja con los paneles del espacio -->
     <string name="session_panes">Paneles</string>
     <string name="session_pane_shell">shell</string>
+    <string name="terminal_rename_pane">Renombrar panel</string>
     <string name="terminal_reconnect">Reconectar</string>
     <string name="terminal_new_tab">Nueva pestaña</string>
     <string name="cd_delete_tab">Eliminar pestaña</string>
@@ -216,6 +217,10 @@
     <string name="cd_pad">Abrir el teclado flotante</string>
     <string name="cd_branches">Mostrar los espacios de trabajo del host</string>
     <string name="cd_sidebar_title">Espacios de trabajo</string>
+    <string name="cd_sidebar_search">Buscar espacios…</string>
+    <string name="cd_sidebar_view_spaces">Ver los espacios</string>
+    <string name="cd_sidebar_view_agents">Ver los agentes en ejecución</string>
+    <string name="cd_sidebar_no_agents">No hay ningún agente en ejecución.</string>
     <string name="cd_sidebar_readonly">Cambiar de espacio de trabajo alteraría la sesión de escritorio — esta lista es de solo lectura.</string>
     <string name="cd_clipboard">Pegar desde el portapapeles</string>
     <string name="cd_clipboard_empty">El portapapeles está vacío.</string>
@@ -347,6 +352,22 @@
     <string name="set_area_terminal_font_sub">La terminal y el campo de escritura, en este dispositivo.</string>
     <string name="set_area_advanced">Avanzado</string>
     <string name="set_area_advanced_sub">Comportamiento de la terminal que es real y está conectado.</string>
+    <string name="set_area_sidebar">Sidebar</string>
+    <string name="set_area_sidebar_sub">Qué muestra el sidebar y cómo se ordena.</string>
+    <string name="set_sidebar_show_panes_unnested">Mostrar paneles sin anidar</string>
+    <string name="set_sidebar_show_panes_unnested_sub">Mostrar los paneles directamente bajo los espacios — el teléfono sólo conoce los paneles del espacio actual.</string>
+    <string name="set_sidebar_sort_agents">Ordenar agentes</string>
+    <string name="set_sidebar_sort_agents_sub">Actividad más reciente primero, dentro de cada espacio.</string>
+    <string name="set_sidebar_sort_spaces">Ordenar espacios</string>
+    <string name="set_sidebar_sort_spaces_sub">Primero los espacios que necesitan atención.</string>
+    <string name="set_sidebar_use_tab_names">Usar nombres de pestaña</string>
+    <string name="set_sidebar_use_tab_names_sub">Nombres del multiplexor en vez de los títulos de los agentes.</string>
+    <string name="set_sidebar_show_agent_details">Mostrar detalles del agente</string>
+    <string name="set_sidebar_show_agent_details_sub">Modelo y contexto bajo las filas de los agentes — el host no publica ni el modelo ni el contexto.</string>
+    <string name="set_sidebar_show_context_used">Mostrar el contexto como usado</string>
+    <string name="set_sidebar_show_context_used_sub">Mostrar lo usado en vez de lo que queda — el host no publica el uso de contexto.</string>
+    <string name="set_sidebar_open_by_default">Abrir por defecto</string>
+    <string name="set_sidebar_open_by_default_sub">Muestra el sidebar cuando hay lugar al lado de la terminal — en un teléfono no hay lugar al lado, así que queda apagado.</string>
     <string name="set_advanced_group_cursor">Cursor</string>
     <string name="set_advanced_group_input">Entrada</string>
     <string name="set_advanced_group_behaviour">Comportamiento</string>
