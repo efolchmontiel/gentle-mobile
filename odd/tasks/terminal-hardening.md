@@ -126,6 +126,13 @@ armed modifier to the first character of the keystroke and `DirectInputTest` pin
 0x03). On the device: `cat -v` running, Ctrl armed, `c` printed `^C` and the process died. Tab needed no
 fix; verified with completion: `ech` + Tab completed to `echo`.
 
+**L10** (session, verified on AVD `gentle34`): T4 closed. The composer is now a draft — `type(new)` keeps
+the text in the field and returns bytes only for an armed Ctrl/Alt character, and `submit()` writes the
+whole draft plus one CR. On the device: typing `abc` left the terminal untouched (prompt and cursor
+only), and the send button produced `fish: Unknown command: abc` plus a fresh prompt with the field
+cleared. `TerminalKeys.forwardInput` became unused and was removed with its tests; `TerminalKeysTest`
+was rewritten to the draft semantics.
+
 **L11** (session, AVD `gentle34`): T8's deterministic half is fixed and its reported symptom is not
 reproducible here.
 
@@ -138,12 +145,6 @@ reproducible here.
 - Rejected: a `configChanges` entry on the activity, to survive rotation. The A/B showed no difference,
   and the screenshots proved why — the emulator never actually rotated (both stayed 1080×2400), so the
   change had no evidence behind it. Reverted rather than shipped on a guess.
-
-the text in the field and returns bytes only for an armed Ctrl/Alt character, and `submit()` writes the
-whole draft plus one CR. On the device: typing `abc` left the terminal untouched (prompt and cursor
-only), and the send button produced `fish: Unknown command: abc` plus a fresh prompt with the field
-cleared. `TerminalKeys.forwardInput` became unused and was removed with its tests; `TerminalKeysTest`
-was rewritten to the draft semantics.
 
 ## Delivery
 
