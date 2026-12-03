@@ -21,12 +21,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +36,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +102,9 @@ import com.gentlemanprogramming.gentlemobile.ui.theme.LocalTerminalFace
 import com.gentlemanprogramming.gentlemobile.ui.theme.LocalPalette
 import com.gentlemanprogramming.gentlemobile.ui.workspaces.WorkspacesModel
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * The only session view (T48/T61): the PTY's byte stream rendered by the
@@ -115,6 +120,7 @@ import kotlinx.coroutines.delay
  * `[attached image: <path>]` line is typed into the PTY on send. A bare
  * shell offers no attachments: nothing would receive them.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TerminalScreen(
     title: String,
@@ -174,6 +180,7 @@ fun TerminalScreen(
     var clipboardNotice by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalClipboardManager.current
     val clipboardEmptyMessage = stringResource(R.string.cd_clipboard_empty)
+    val imeVisible = WindowInsets.isImeVisible
 
     // T54/T60 (S8): dictation — record with the microphone, transcribe on
     // Stop, and land the text in the field (auto-sent only when the setting
@@ -365,7 +372,10 @@ fun TerminalScreen(
                 cursorMode = cursorMode,
                 cursorBlink = cursorBlink,
                 controller = controller,
-                onData = { bytes -> session?.write(bytes) },
+                onData = { bytes ->
+                    session?.write(TerminalKeys.directInput(bytes, composer.ctrlSticky, composer.altSticky))
+                    if (composer.ctrlSticky || composer.altSticky) composer.disarm()
+                },
                 onResize = { cols, rows ->
                     lastCols = cols
                     lastRows = rows
@@ -380,12 +390,14 @@ fun TerminalScreen(
                 onReady = { rendererReady = true },
                 modifier = Modifier.fillMaxSize(),
             )
-            // Drain the PTY as bytes arrive; nothing is batched.
+            // Drain the PTY as bytes arrive; nothing is batched. The read is a
+            // blocking call into the core, so it runs off the main thread — the
+            // WebView write is the only part that has to stay on it.
             LaunchedEffect(session) {
                 val s = session ?: return@LaunchedEffect
                 closed = false
                 while (true) {
-                    val bytes = s.read(4096u)
+                    val bytes = withContext(Dispatchers.IO) { s.read(4096u) }
                     if (bytes.isNotEmpty()) controller.write(bytes)
                     if (s.isClosed()) {
                         closed = true
@@ -399,20 +411,28 @@ fun TerminalScreen(
             LaunchedEffect(useComposer, rendererReady) {
                 if (!useComposer && rendererReady) controller.focus()
             }
-            val overlay = when {
-                error != null -> error
-                starting -> "Starting the shell…"
-                closed -> "The shell has ended."
-                else -> null
-            }
-            if (overlay != null) {
+            val overlay = TerminalOverlay.decide(error, session != null, closed)
+            if (overlay != TerminalSurface.NONE) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (overlay == TerminalSurface.LOADING) {
+                            CircularProgressIndicator(
+                                color = palette.accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier
+                                    .padding(bottom = 10.dp)
+                                    .size(22.dp),
+                            )
+                        }
                         Text(
-                            text = overlay,
+                            text = when (overlay) {
+                                TerminalSurface.ERROR -> error.orEmpty()
+                                TerminalSurface.LOADING -> stringResource(R.string.terminal_loading)
+                                else -> "The shell has ended."
+                            },
                             color = palette.muted,
                             fontSize = 14.sp,
                             fontFamily = FontFamily.Monospace,
@@ -463,6 +483,17 @@ fun TerminalScreen(
             onTogglePad = { padOpen = !padOpen },
             onToggleSidebar = { sidebarOpen = !sidebarOpen },
             onPasteClipboard = ::pasteClipboard,
+            imeVisible = imeVisible,
+            onKeyboard = {
+                when (KeyboardButton.action(imeVisible)) {
+                    KeyboardAction.SHOW -> {
+                        onUseComposerChange(false)
+                        controller.focus()
+                        controller.showIme()
+                    }
+                    KeyboardAction.HIDE -> controller.hideIme()
+                }
+            },
             onKey = { bytes -> session?.write(bytes) },
         )
         if (useComposer) {
@@ -476,8 +507,8 @@ fun TerminalScreen(
                 phoneListening = phoneListening,
                 phoneError = phoneError,
                 onValueChange = { new ->
-                    val delta = composer.commit(new.text)
-                    if (delta.isNotEmpty()) session?.write(delta)
+                    val bytes = composer.type(new.text)
+                    if (bytes.isNotEmpty()) session?.write(bytes)
                     input = if (composer.fieldText == new.text) new else TextFieldValue(composer.fieldText)
                 },
                 onSubmit = { submitNow() },
@@ -588,6 +619,8 @@ private fun TerminalKeyRow(
     onTogglePad: () -> Unit,
     onToggleSidebar: () -> Unit,
     onPasteClipboard: () -> Unit,
+    imeVisible: Boolean,
+    onKeyboard: () -> Unit,
     onKey: (ByteArray) -> Unit,
 ) {
     fun press(key: ShortcutKey) {
@@ -622,13 +655,13 @@ private fun TerminalKeyRow(
             ) { pressChip(chip) }
         }
         BarIcon(
-            drawable = R.drawable.ic_arrows,
+            drawable = R.drawable.ic_joystick,
             description = stringResource(R.string.cd_pad),
             selected = padOpen,
             onClick = onTogglePad,
         )
         BarIcon(
-            drawable = R.drawable.ic_branches,
+            drawable = R.drawable.ic_sidebar,
             description = stringResource(R.string.cd_branches),
             selected = sidebarOpen,
             onClick = onToggleSidebar,
@@ -646,10 +679,14 @@ private fun TerminalKeyRow(
             onClick = { onUseComposerChange(!useComposer) },
         )
         BarIcon(
-            drawable = R.drawable.ic_keyboard,
+            drawable = if (KeyboardButton.action(imeVisible) == KeyboardAction.HIDE) {
+                R.drawable.ic_keyboard_off
+            } else {
+                R.drawable.ic_keyboard
+            },
             description = stringResource(R.string.cd_input_direct),
             selected = !useComposer,
-            onClick = { onUseComposerChange(false) },
+            onClick = onKeyboard,
         )
     }
 }

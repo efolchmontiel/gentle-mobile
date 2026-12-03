@@ -3,6 +3,7 @@ package com.gentlemanprogramming.gentlemobile.ui.terminal
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -32,6 +33,7 @@ class TerminalWebController {
     private val pending = ArrayDeque<String>()
 
     private var themeJson: String? = null
+    private var themeBackground: Int = Color.BLACK
     private var fontCss: String? = null
     private var cursorMode: String? = null
     private var cursorBlink: Boolean? = null
@@ -49,6 +51,8 @@ class TerminalWebController {
         val themeChanged = themeJson != this.themeJson
         val cursorChanged = cursorMode != this.cursorMode || cursorBlink != this.cursorBlink
         this.themeJson = themeJson
+        themeBackground = runCatching { Color.parseColor(theme.background) }.getOrDefault(Color.BLACK)
+        webView?.setBackgroundColor(themeBackground)
         this.fontCss = fontCss
         this.cursorMode = cursorMode
         this.cursorBlink = cursorBlink
@@ -66,6 +70,23 @@ class TerminalWebController {
 
     /** Focus xterm's own textarea so the IME opens in direct mode. */
     fun focus() = post(XtermMessages.focus())
+
+    /** Raise the IME over the terminal: the WebView has to hold focus first, and
+     *  focusing xterm's textarea alone does not make Android show the keyboard. */
+    fun showIme() {
+        val wv = webView ?: return
+        wv.requestFocus()
+        val imm = wv.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.showSoftInput(wv, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    /** Close the IME and let go of the focus the keyboard was using. */
+    fun hideIme() {
+        val wv = webView ?: return
+        val imm = wv.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(wv.windowToken, 0)
+        wv.clearFocus()
+    }
 
     /** Tear down the WebView when the terminal leaves the screen: drop the JS
      *  bridge and destroy the view so its JS context and page timers do not
@@ -135,7 +156,7 @@ class TerminalWebController {
         settings.domStorageEnabled = true
         isFocusable = true
         isFocusableInTouchMode = true
-        setBackgroundColor(Color.BLACK)
+        setBackgroundColor(themeBackground)
         addJavascriptInterface(TerminalJsBridge(this@TerminalWebController), "AndroidBridge")
         webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
