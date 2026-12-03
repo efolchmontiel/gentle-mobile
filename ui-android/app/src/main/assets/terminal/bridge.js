@@ -19,8 +19,17 @@
     style.textContent = css;
   }
 
+  function applyTheme(theme) {
+    var bg = (theme && theme.background) || '#000000';
+    document.documentElement.style.background = bg;
+    document.body.style.background = bg;
+    var el = document.getElementById('terminal');
+    if (el) el.style.background = bg;
+  }
+
   function createTerminal(config) {
     ensureFont(config.font);
+    applyTheme(config.theme);
     term = new Terminal({
       scrollback: 2000,
       cursorStyle: config.cursor || 'block',
@@ -80,6 +89,7 @@
     if (term) {
       ensureFont(config.font);
       term.options.theme = config.theme || {};
+      applyTheme(config.theme);
       term.options.cursorStyle = config.cursor || 'block';
       term.options.cursorBlink = !!config.blink;
       term.reset();
@@ -116,6 +126,7 @@
           break;
         case 'theme':
           if (term) term.options.theme = message.theme;
+          applyTheme(message.theme);
           break;
         case 'cursor':
           if (term) {

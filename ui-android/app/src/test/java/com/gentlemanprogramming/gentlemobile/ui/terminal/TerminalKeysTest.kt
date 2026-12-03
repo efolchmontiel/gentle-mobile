@@ -1,6 +1,7 @@
 package com.gentlemanprogramming.gentlemobile.ui.terminal
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,71 +32,59 @@ class TerminalKeysTest {
     }
 
     @Test
-    fun the_composer_sends_deltas_not_cumulative_text() {
+    fun the_draft_never_reaches_the_terminal_while_typing() {
         val composer = TerminalComposer()
-        assertArrayEquals("e".toByteArray(), composer.commit("e"))
-        assertArrayEquals("c".toByteArray(), composer.commit("ec"))
-        assertArrayEquals("h".toByteArray(), composer.commit("ech"))
-        assertArrayEquals("o".toByteArray(), composer.commit("echo"))
+        assertArrayEquals(ByteArray(0), composer.type("e"))
+        assertArrayEquals(ByteArray(0), composer.type("ec"))
+        assertArrayEquals(ByteArray(0), composer.type("ech"))
+        assertEquals("ech", composer.fieldText)
     }
 
     @Test
-    fun submit_sends_one_cr_and_clears_the_composer() {
+    fun send_writes_the_whole_draft_and_one_cr() {
         val composer = TerminalComposer()
-        composer.commit("echo")
+        composer.type("echo")
+        assertArrayEquals("echo".toByteArray() + byteArrayOf(0x0D), composer.submit())
+        assertTrue(composer.fieldText.isEmpty())
+    }
+
+    @Test
+    fun a_draft_is_never_sent_twice() {
+        val composer = TerminalComposer()
+        composer.type("ls")
+        composer.submit()
         assertArrayEquals(byteArrayOf(0x0D), composer.submit())
-        assertArrayEquals("x".toByteArray(), composer.commit("x"))
-    }
-
-    @Test
-    fun forward_input_sends_append_delete_and_enter() {
-        assertArrayEquals("a".toByteArray(), TerminalKeys.forwardInput("", "a"))
-        assertArrayEquals(byteArrayOf(0x7F), TerminalKeys.forwardInput("ab", "a"))
-        assertArrayEquals(byteArrayOf(0x0D), TerminalKeys.forwardInput("a", "a\n"))
-        assertArrayEquals(byteArrayOf(0x7F, 0x7F) + "x".toByteArray(), TerminalKeys.forwardInput("ab", "x"))
-    }
-
-    @Test
-    fun a_deletion_in_direct_mode_sends_the_delete_byte_not_backspace() {
-        // T60: backspace held on the phone keyboard must erase on the host,
-        // and the PTY's erase character is DEL (0x7F), never 0x08.
-        assertArrayEquals(byteArrayOf(0x7F), TerminalKeys.forwardInput("echo", "ech"))
-        assertArrayEquals(byteArrayOf(0x7F, 0x7F, 0x7F), TerminalKeys.forwardInput("abc", ""))
-    }
-
-    @Test
-    fun forward_input_of_the_same_value_sends_nothing() {
-        assertArrayEquals(ByteArray(0), TerminalKeys.forwardInput("ls", "ls"))
     }
 
     @Test
     fun typing_ls_then_enter_sends_exactly_one_command() {
         val composer = TerminalComposer()
-        assertArrayEquals("l".toByteArray(), composer.commit("l"))
-        assertArrayEquals("s".toByteArray(), composer.commit("ls"))
-        assertArrayEquals(byteArrayOf(0x0D), composer.submit())
-        // The cleared field, delivered again, sends nothing.
-        assertArrayEquals(ByteArray(0), composer.commit(""))
+        assertArrayEquals(ByteArray(0), composer.type("l"))
+        assertArrayEquals(ByteArray(0), composer.type("ls"))
+        assertArrayEquals("ls".toByteArray() + byteArrayOf(0x0D), composer.submit())
+        assertTrue(composer.fieldText.isEmpty())
     }
 
     @Test
-    fun a_committed_string_is_never_sent_again() {
+    fun a_deletion_with_a_modifier_armed_stays_a_draft_change() {
         val composer = TerminalComposer()
-        composer.commit("ls")
-        assertArrayEquals(ByteArray(0), composer.commit("ls"))
+        composer.type("echo")
+        composer.toggleCtrl()
+        assertArrayEquals(ByteArray(0), composer.type("ech"))
+        assertEquals("ech", composer.fieldText)
     }
 
     @Test
-    fun sticky_ctrl_maps_the_next_typed_character_and_disarms() {
+    fun sticky_ctrl_sends_the_control_byte_and_keeps_it_out_of_the_draft() {
         val composer = TerminalComposer()
         composer.toggleCtrl()
         assertTrue(composer.ctrlSticky)
-        assertArrayEquals(byteArrayOf(0x03), composer.commit("c"))
+        assertArrayEquals(byteArrayOf(0x03), composer.type("c"))
         assertFalse(composer.ctrlSticky)
-        // A control character is not text: the field does not mirror it.
+        // A control character is not text: it never lands in the draft.
         assertTrue(composer.fieldText.isEmpty())
-        // The next character is ordinary again, from an empty field.
-        assertArrayEquals("d".toByteArray(), composer.commit("d"))
+        assertArrayEquals(ByteArray(0), composer.type("d"))
+        assertEquals("d", composer.fieldText)
     }
 
     @Test
@@ -103,7 +92,7 @@ class TerminalKeysTest {
         val composer = TerminalComposer()
         composer.toggleAlt()
         assertTrue(composer.altSticky)
-        assertArrayEquals(byteArrayOf(0x1B) + "x".toByteArray(), composer.commit("x"))
+        assertArrayEquals(byteArrayOf(0x1B) + "x".toByteArray(), composer.type("x"))
         assertFalse(composer.altSticky)
         assertTrue(composer.fieldText.isEmpty())
     }
@@ -112,7 +101,7 @@ class TerminalKeysTest {
     fun ctrl_on_an_unmapped_character_sends_it_unchanged() {
         val composer = TerminalComposer()
         composer.toggleCtrl()
-        assertArrayEquals("1".toByteArray(), composer.commit("1"))
+        assertArrayEquals("1".toByteArray(), composer.type("1"))
         assertFalse(composer.ctrlSticky)
         assertTrue(composer.fieldText.isEmpty())
     }

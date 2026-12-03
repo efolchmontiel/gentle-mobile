@@ -64,31 +64,27 @@ object TerminalKeys {
         return head + tail
     }
 
-    /** The byte delta from one input-field value to the next, so keystrokes
-     *  reach the PTY the moment they are typed: appended text is sent as-is
-     *  (a newline mapped to CR), deletions send one delete byte (0x7F) each —
-     *  the terminal's erase character — and an unchanged value sends
-     *  nothing. */
-    fun forwardInput(old: String, new: String): ByteArray = when {
-        new == old -> ByteArray(0)
-        new.length > old.length && new.startsWith(old) -> encode(new.substring(old.length))
-        old.length > new.length && old.startsWith(new) -> ByteArray(old.length - new.length) { 0x7F }
-        else -> ByteArray(old.length) { 0x7F } + encode(new)
+    /** Direct-mode keystrokes arrive as raw bytes from xterm, never through the
+     *  field: the armed modifiers apply to the first character, and nothing
+     *  changes when no modifier is armed. */
+    fun directInput(bytes: ByteArray, ctrl: Boolean, alt: Boolean): ByteArray {
+        if (bytes.isEmpty() || (!ctrl && !alt)) return bytes
+        return typedWithModifiers(String(bytes, Charsets.UTF_8), ctrl, alt)
     }
 
-    private fun encode(text: String): ByteArray =
+    internal fun encode(text: String): ByteArray =
         text.replace("\n", "\r").toByteArray(Charsets.UTF_8)
 }
 
 /**
- * The composer owns the terminal's submission (T46): the field's cumulative
- * value plus the armed Ctrl/Alt modifiers. Only the delta between two field
- * values ever reaches the PTY, so a committed string is never sent again;
- * Enter is a separate [submit] that sends exactly one CR and clears. A
- * typed character, like a composed key-row chip, disarms the modifiers.
+ * The composer owns the terminal's submission: the field is a draft that never
+ * reaches the PTY while it changes, and only send writes it — the whole draft
+ * plus one CR. The armed Ctrl/Alt modifiers keep their meaning: the next typed
+ * character becomes a control action, sent on the spot, and a control character
+ * is not text, so it never lands in the draft.
  */
 class TerminalComposer {
-    private var last = ""
+    private var draft = ""
 
     var ctrlSticky = false
         private set
@@ -96,8 +92,8 @@ class TerminalComposer {
         private set
 
     /** The text the field should display. A consumed Ctrl/Alt character is
-     *  a control action, not text, so it is never mirrored. */
-    val fieldText: String get() = last
+     *  a control action, not text, so it never lands here. */
+    val fieldText: String get() = draft
 
     /** Arming one modifier disarms the other. */
     fun toggleCtrl() {
@@ -115,31 +111,26 @@ class TerminalComposer {
         altSticky = false
     }
 
-    /** The bytes for one field-value change: appended text is typed (the
-     *  armed modifiers apply to its first character and disarm), deletions
-     *  and replacements send backspaces plus the new text. */
-    fun commit(new: String): ByteArray {
-        val appended = new.length > last.length && new.startsWith(last)
+    /** One field-value change: the draft follows the field, and the only bytes
+     *  it can emit are the control action of an armed modifier. */
+    fun type(new: String): ByteArray {
         val armed = ctrlSticky || altSticky
-        val bytes = if (appended) {
-            TerminalKeys.typedWithModifiers(new.substring(last.length), ctrlSticky, altSticky)
-        } else {
-            TerminalKeys.forwardInput(last, new)
+        val appended = new.length > draft.length && new.startsWith(draft)
+        if (!armed || !appended) {
+            draft = new
+            return ByteArray(0)
         }
-        if (appended && armed && bytes.isNotEmpty()) {
-            disarm()
-            last = ""
-        } else {
-            last = new
-        }
+        val bytes = TerminalKeys.typedWithModifiers(new.substring(draft.length), ctrlSticky, altSticky)
+        disarm()
         return bytes
     }
 
-    /** Enter (the send button or the keyboard's send action): one CR, then
-     *  the field is cleared. */
+    /** Send (the send button or the keyboard's send action): the whole draft
+     *  followed by one CR, then the field is cleared. */
     fun submit(): ByteArray {
         disarm()
-        last = ""
-        return byteArrayOf(0x0D)
+        val text = TerminalKeys.encode(draft)
+        draft = ""
+        return text + byteArrayOf(0x0D)
     }
 }

@@ -343,8 +343,8 @@ private fun TerminalChromePreview() {
 private fun PreviewBarIcon(icon: TerminalKeyBar.Icon) {
     val p = LocalPalette.current
     val drawable = when (icon) {
-        TerminalKeyBar.Icon.ARROWS -> R.drawable.ic_arrows
-        TerminalKeyBar.Icon.BRANCHES -> R.drawable.ic_branches
+        TerminalKeyBar.Icon.ARROWS -> R.drawable.ic_joystick
+        TerminalKeyBar.Icon.BRANCHES -> R.drawable.ic_sidebar
         TerminalKeyBar.Icon.CLIPBOARD -> R.drawable.ic_clipboard
         TerminalKeyBar.Icon.BUBBLE -> R.drawable.ic_chat
         TerminalKeyBar.Icon.KEYBOARD -> R.drawable.ic_keyboard
