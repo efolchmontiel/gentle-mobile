@@ -2097,12 +2097,22 @@ fun ConnectScreen(
                 when (outcome) {
                     is ConnectOutcome.Challenge -> mainHandler.post {
                         if (screen.generation == generation) {
-                            // Still the same attempt, paused for the human.
-                            screen.ui = UiState.Challenge(
-                                fingerprint = outcome.v1.fingerprint,
-                                pinned = outcome.v1.pinnedFingerprint,
-                                keyBlob = outcome.v1.keyBlob,
-                            )
+                            if (pendingRestore != null) {
+                                // An unpinned or changed host key is never
+                                // accepted half-awake on an automatic
+                                // restore: fail closed to the hosts list —
+                                // the record is already cleared. Connecting
+                                // by hand shows the challenge as always.
+                                pendingRestore = null
+                                screen.ui = UiState.Hosts
+                            } else {
+                                // Still the same attempt, paused for the human.
+                                screen.ui = UiState.Challenge(
+                                    fingerprint = outcome.v1.fingerprint,
+                                    pinned = outcome.v1.pinnedFingerprint,
+                                    keyBlob = outcome.v1.keyBlob,
+                                )
+                            }
                         }
                     }
                     is ConnectOutcome.Connected -> {
@@ -2205,7 +2215,12 @@ fun ConnectScreen(
                     if (screen.generation == generation) {
                         screen.machine.onRefused(message)
                     }
-                    screen.ui = UiState.Failed(message)
+                    // A failed restore lands on the hosts list, where the
+                    // machine's refusal already shows with its own words; a
+                    // failed manual attempt keeps its form and reason.
+                    val restoring = pendingRestore != null
+                    pendingRestore = null
+                    screen.ui = if (restoring) UiState.Hosts else UiState.Failed(message)
                 }
             }
         }
@@ -2240,7 +2255,18 @@ fun ConnectScreen(
      *  anywhere, and the connect rides the same biometric gate as any tap. */
     LaunchedEffect(Unit) {
         when (val decision = SessionRestore.decide(lastSessionStore.load(), hostsStore.load())) {
-            is RestoreDecision.Restore -> connectTo(decision.host, restore = decision.session)
+            is RestoreDecision.Restore -> {
+                // A cold start has not visited Settings, so the gate's
+                // capability is still unknown here; it must be asked before
+                // the automatic connect, or the prompt would be skipped.
+                executor.execute {
+                    val capability = biometricDecision(context)
+                    mainHandler.post {
+                        biometricDecision = capability
+                        connectTo(decision.host, restore = decision.session)
+                    }
+                }
+            }
             RestoreDecision.Stale -> lastSessionStore.clear()
             RestoreDecision.None -> Unit
         }
@@ -2432,6 +2458,7 @@ fun ConnectScreen(
                         modifier = Modifier
                             .clickable {
                                 lastSessionStore.clear()
+                                pendingRestore = null
                                 screen.ui = UiState.Hosts
                             }
                             .semantics { contentDescription = backToHosts }

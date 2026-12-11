@@ -72,6 +72,31 @@ class SessionRestoreTest {
         assertNull(LastSessionStore(store).load())
     }
 
+    @Test
+    fun a_tab_in_a_field_never_breaks_the_record() {
+        val store = LastSessionStore(FakeStore())
+        store.save(record.copy(cwd = "/a\tb", agentName = "x\ny"))
+        val back = store.load()
+        assertEquals("/a b", back?.cwd)
+        assertEquals("x y", back?.agentName)
+    }
+
+    @Test
+    fun a_wrong_field_count_reads_as_no_record() {
+        val store = FakeStore()
+        store.map[LastSessionStore.KEY] = "h\t22\tu\tw\tp\t/c"
+        assertNull(LastSessionStore(store).load())
+    }
+
+    @Test
+    fun a_blank_host_or_pane_reads_as_no_record() {
+        val store = FakeStore()
+        store.map[LastSessionStore.KEY] = " \t22\tu\tw\tp\t\tn"
+        assertNull(LastSessionStore(store).load())
+        store.map[LastSessionStore.KEY] = "h\t22\tu\tw\t \t\tn"
+        assertNull(LastSessionStore(store).load())
+    }
+
     // ---- the startup decision ----
 
     @Test
@@ -107,5 +132,24 @@ class SessionRestoreTest {
             RestoreDecision.Stale,
             SessionRestore.decide(record, listOf(savedHost.copy(user = "someone-else"))),
         )
+    }
+
+    @Test
+    fun a_saved_host_with_surrounding_whitespace_still_restores() {
+        // The form saves the host fields untrimmed; the record is written
+        // trimmed. The match must not go stale over that difference.
+        val padded = savedHost.copy(host = " 10.0.0.5 ", port = "22 ", user = " gentle")
+        assertEquals(
+            RestoreDecision.Restore(padded, record),
+            SessionRestore.decide(record, listOf(padded)),
+        )
+    }
+
+    @Test
+    fun a_cleared_record_decides_none() {
+        val store = LastSessionStore(FakeStore())
+        store.save(record)
+        store.clear()
+        assertEquals(RestoreDecision.None, SessionRestore.decide(store.load(), listOf(savedHost)))
     }
 }

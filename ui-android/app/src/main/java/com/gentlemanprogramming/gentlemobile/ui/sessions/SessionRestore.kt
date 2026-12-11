@@ -93,8 +93,13 @@ object SessionRestore {
      */
     fun decide(record: LastSession?, savedHosts: List<SavedHostEntry>): RestoreDecision {
         if (record == null) return RestoreDecision.None
+        // The form saves its fields untrimmed while the record is written
+        // trimmed, so the match normalizes both sides or it goes stale over
+        // a stray space.
         val host = savedHosts.firstOrNull {
-            it.host == record.host && it.port == record.port && it.user == record.user
+            it.host.trim().equals(record.host, ignoreCase = true) &&
+                it.port.trim() == record.port &&
+                it.user.trim() == record.user
         } ?: return RestoreDecision.Stale
         return RestoreDecision.Restore(host, record)
     }
