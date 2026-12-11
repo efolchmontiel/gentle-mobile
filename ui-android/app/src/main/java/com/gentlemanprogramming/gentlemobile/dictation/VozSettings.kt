@@ -44,7 +44,7 @@ class VozSettingsStore(private val store: KeyValueStore) {
         return VozSettings(
             engine = engine,
             autoSend = store.getString(KEY_AUTO_SEND) == "true",
-            activeModelId = store.getString(KEY_ACTIVE_MODEL),
+            activeModelId = store.getString(KEY_ACTIVE_MODEL)?.takeIf { it.isNotEmpty() },
             replacements = replacements,
         )
     }
@@ -52,9 +52,9 @@ class VozSettingsStore(private val store: KeyValueStore) {
     fun save(settings: VozSettings) {
         store.putString(KEY_ENGINE, settings.engine.name)
         store.putString(KEY_AUTO_SEND, settings.autoSend.toString())
-        if (settings.activeModelId != null) {
-            store.putString(KEY_ACTIVE_MODEL, settings.activeModelId)
-        }
+        // An empty string stands for "no pick": the store has no remove, and
+        // a stale id left behind would resurrect an uninstalled model on load.
+        store.putString(KEY_ACTIVE_MODEL, settings.activeModelId ?: "")
         store.putString(KEY_REPLACEMENTS, encodeReplacements(settings.replacements))
     }
 
@@ -103,3 +103,13 @@ fun effectiveEngine(engine: DictationEngineChoice, activeModel: WhisperModel?): 
     } else {
         DictationEngineChoice.PHONE_KEYBOARD
     }
+
+/**
+ * The settings after a model is uninstalled: uninstalling the active model
+ * clears the pick, so nothing keeps pointing at a model that is no longer
+ * there — the engine stays on Whisper and resolves to the keyboard until a
+ * model is installed or picked again. Uninstalling any other model changes
+ * nothing.
+ */
+fun settingsAfterUninstall(settings: VozSettings, uninstalledId: String): VozSettings =
+    if (settings.activeModelId == uninstalledId) settings.copy(activeModelId = null) else settings

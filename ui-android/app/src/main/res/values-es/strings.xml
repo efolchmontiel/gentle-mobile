@@ -586,6 +586,7 @@
     <string name="voz_use">Usar</string>
     <string name="voz_active">En uso</string>
     <string name="voz_delete">Borrar</string>
+    <string name="voz_uninstall">Desinstalar</string>
     <string name="voz_retry">Reintentar</string>
     <string name="voz_downloading">%1$s de %2$s</string>
     <string name="voz_installed_size">%1$s en disco</string>
@@ -597,7 +598,7 @@
     <string name="voz_edit_replacement">Editar reemplazo</string>
     <string name="voz_replace_from_hint">Dicho</string>
     <string name="voz_replace_to_hint">Escrito</string>
-    <string name="voz_delete_confirm_title">¿Borrar este modelo?</string>
-    <string name="voz_delete_confirm_body">El dictado vuelve al teclado del teléfono hasta descargar un modelo de nuevo.</string>
+    <string name="voz_delete_confirm_title">¿Desinstalar este modelo?</string>
+    <string name="voz_delete_confirm_body">El modelo se desinstala. El dictado vuelve al teclado del teléfono hasta instalar un modelo de nuevo.</string>
 
 </resources>

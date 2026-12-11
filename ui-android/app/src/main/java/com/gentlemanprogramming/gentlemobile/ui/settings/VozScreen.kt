@@ -439,7 +439,7 @@ fun VozScreen(
                     confirmDelete?.let { onDeleteModel(it.id) }
                     confirmDelete = null
                 }) {
-                    Text(stringResource(R.string.voz_delete), color = p.error, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.voz_uninstall), color = p.error, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -512,7 +512,7 @@ private fun ModelRow(
     onDelete: () -> Unit,
 ) {
     val p = LocalPalette.current
-    val deleteCd = stringResource(R.string.voz_delete)
+    val deleteCd = stringResource(R.string.voz_uninstall)
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

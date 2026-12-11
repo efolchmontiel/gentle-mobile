@@ -237,6 +237,7 @@ import com.gentlemanprogramming.gentlemobile.dictation.VozSettingsStore
 import com.gentlemanprogramming.gentlemobile.dictation.WhisperCatalogue
 import com.gentlemanprogramming.gentlemobile.dictation.effectiveEngine
 import com.gentlemanprogramming.gentlemobile.dictation.resolveActiveModel
+import com.gentlemanprogramming.gentlemobile.dictation.settingsAfterUninstall
 import com.gentlemanprogramming.gentlemobile.ui.session.AddResult
 import com.gentlemanprogramming.gentlemobile.ui.session.ShortcutPad
 import com.gentlemanprogramming.gentlemobile.ui.session.PaneSwitcherModel
@@ -1508,7 +1509,10 @@ fun ConnectScreen(
             },
             onDownload = { id -> WhisperCatalogue.byId(id)?.let { modelManager.download(it) } },
             onCancelDownload = { id -> WhisperCatalogue.byId(id)?.let { modelManager.cancel(it) } },
-            onDeleteModel = { id -> WhisperCatalogue.byId(id)?.let { modelManager.delete(it) } },
+            onDeleteModel = { id ->
+                WhisperCatalogue.byId(id)?.let { modelManager.delete(it) }
+                onSetVoz(settingsAfterUninstall(voz, id))
+            },
             onReplacementsChange = { replacements -> onSetVoz(voz.copy(replacements = replacements)) },
             onBack = { route = Route.Settings },
         )

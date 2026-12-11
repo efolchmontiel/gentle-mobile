@@ -586,6 +586,7 @@
     <string name="voz_use">Use</string>
     <string name="voz_active">In use</string>
     <string name="voz_delete">Delete</string>
+    <string name="voz_uninstall">Uninstall</string>
     <string name="voz_retry">Retry</string>
     <string name="voz_downloading">%1$s of %2$s</string>
     <string name="voz_installed_size">%1$s on disk</string>
@@ -597,7 +598,7 @@
     <string name="voz_edit_replacement">Edit replacement</string>
     <string name="voz_replace_from_hint">Said</string>
     <string name="voz_replace_to_hint">Written</string>
-    <string name="voz_delete_confirm_title">Delete this model?</string>
-    <string name="voz_delete_confirm_body">Dictation falls back to the phone keyboard until a model is downloaded again.</string>
+    <string name="voz_delete_confirm_title">Uninstall this model?</string>
+    <string name="voz_delete_confirm_body">The model is uninstalled. Dictation falls back to the phone keyboard until a model is installed again.</string>
 
 </resources>
