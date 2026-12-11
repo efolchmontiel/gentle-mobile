@@ -2215,9 +2215,8 @@ fun ConnectScreen(
                     if (screen.generation == generation) {
                         screen.machine.onRefused(message)
                     }
-                    // A failed restore lands on the hosts list, where the
-                    // machine's refusal already shows with its own words; a
-                    // failed manual attempt keeps its form and reason.
+                    // A failed restore lands on the hosts list, silently for
+                    // now; a failed manual attempt keeps its form and reason.
                     val restoring = pendingRestore != null
                     pendingRestore = null
                     screen.ui = if (restoring) UiState.Hosts else UiState.Failed(message)
