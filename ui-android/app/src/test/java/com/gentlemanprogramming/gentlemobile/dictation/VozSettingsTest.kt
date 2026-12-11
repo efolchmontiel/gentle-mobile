@@ -131,4 +131,38 @@ class VozSettingsTest {
         assertEquals(DictationEngineChoice.PHONE_KEYBOARD, effectiveEngine(chosen, noModel))
         assertTrue(noModel == null)
     }
+
+    // ---- uninstalling a model ----
+
+    @Test
+    fun uninstalling_the_active_model_clears_the_pick_and_stays_on_whisper() {
+        val before = VozSettings(
+            engine = DictationEngineChoice.LOCAL_WHISPER,
+            activeModelId = "base.en",
+        )
+        val after = settingsAfterUninstall(before, uninstalledId = "base.en")
+        assertNull(after.activeModelId)
+        assertEquals(DictationEngineChoice.LOCAL_WHISPER, after.engine)
+    }
+
+    @Test
+    fun uninstalling_another_model_changes_nothing() {
+        val before = VozSettings(
+            engine = DictationEngineChoice.LOCAL_WHISPER,
+            activeModelId = "base.en",
+        )
+        assertEquals(before, settingsAfterUninstall(before, uninstalledId = "tiny"))
+    }
+
+    @Test
+    fun a_cleared_pick_survives_the_round_trip() {
+        val store = FakeStore()
+        val picked = VozSettings(
+            engine = DictationEngineChoice.LOCAL_WHISPER,
+            activeModelId = "base.en",
+        )
+        VozSettingsStore(store).save(picked)
+        VozSettingsStore(store).save(picked.copy(activeModelId = null))
+        assertNull(VozSettingsStore(store).load().activeModelId)
+    }
 }
