@@ -30,9 +30,9 @@ Assumptions (ours, pending the maintainer's word in the PR):
 
 ## Tasks
 
-- **T1** (S1, S5) — `LastSessionStore` (record beside `saved_hosts_v1`, tab-separated like `HostsStore`) + `SessionRestore` pure decision rules + unit tests. Route: inline. Status: pending.
-- **T2** (S1, S3) — write the record when a session opens (`openAgentSession`); clear it on disconnect, leaving to the hosts list, and host delete/revoke. Route: inline. Status: pending.
-- **T3** (S2, S4) — cold start: decide from the record and saved hosts → guarded connect → match the agent in the snapshot → reopen; every failure clears the record and lands on the hosts list. Route: inline. Status: pending.
+- **T1** (S1, S5) — `LastSessionStore` (record beside `saved_hosts_v1`, tab-separated like `HostsStore`) + `SessionRestore` pure decision rules + unit tests. Route: inline. Status: **done** — commit `9621d0f`, RED observed (unresolved references), GREEN 10/10 `SessionRestoreTest`.
+- **T2** (S1, S3) — write the record when a session opens (`openAgentSession`); clear it on disconnect, leaving to the hosts list, and host delete/revoke. Route: inline. Status: **done** — commit `c309e70` (with T3; one behaviour, one commit).
+- **T3** (S2, S4) — cold start: decide from the record and saved hosts → guarded connect → match the agent in the snapshot → reopen; every failure clears the record and lands on the hosts list. Route: inline. Status: **done** — commit `c309e70`; full unit suite BUILD SUCCESSFUL.
 - **T4** — device verification per the issue's reproduction; pull request. Status: pending.
 
 Risk: T3 names high-risk item 2 — the new startup path must pass through the biometric gate; a mistake would bypass a guard. One independent verification at feature end.
@@ -40,4 +40,5 @@ Risk: T3 names high-risk item 2 — the new startup path must pass through the b
 ## Log
 
 - **L1** (2026-12-11) — Taking the issue was agreed with the user; the specification source is the issue body, quoted verbatim above. Claim comment posted on the issue.
+- **L3** (2026-12-11) — Test-first exception for the wiring: the repository has no instrumented/UI test harness, so T2/T3's MainActivity wiring has no runnable RED; the decision logic and the record store carry the unit tests (S5), and the end-to-end path is T4's device procedure, as the issue's own acceptance states. Design note: the restore rides `connectTo(entry, restore)` — `disconnectLive()` at its head clears the record and any stale `pendingRestore`, which is what makes every failure path (refused gate included, which simply never runs the action) fail closed with no change to `BiometricGate`. The agent-gone case follows S4 literally (disconnect back to the hosts list); whether to instead stay on the connected host's screen is raised in the PR.
 - **L2** (2026-12-11) — Architecture map (read-only): `UiState` at `MainActivity.kt:539-552`, screen state `:556`, `route` composable-local `:821` (neither persisted); `openAgentSession` `:1089` keys the live pane by `AgentDto.paneId/workspaceId/cwd`; `connect()` `:1926` → `UiState.Connected` `:2119`; the gate wraps connects via `gated {}` `:984`; deliberate exit `disconnectLive()` `:1345`; saved hosts persist tab-separated under `saved_hosts_v1` (`pair/HostsStore.kt:20-38`) over `SharedPreferencesStore` ("gentle-mobile", `ThemeStore.kt:42-55`); no JSON helpers exist in ui-android, so the record reuses the tab-separated style; `SessionsCache` is memory-only; `ConnectionService` holds no state and nothing restarts it.
