@@ -53,6 +53,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -2596,6 +2597,24 @@ fun ConnectScreen(
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                     )
+                    // A connect that stalls (the host never answers the bridge)
+                    // must not trap the user: Cancel drops the attempt and
+                    // returns to the form. The in-flight worker's results are
+                    // discarded by the generation bump.
+                    TextButton(
+                        onClick = {
+                            screen.generation += 1
+                            screen.machine.reset()
+                            pairStatus = null
+                            screen.ui = UiState.Form
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pair_cancel),
+                            color = LocalPalette.current.muted,
+                        )
+                    }
                 }
                 if (current is UiState.Failed) {
                     Notice(current.message, LocalPalette.current.error)
@@ -2934,6 +2953,30 @@ fun ConnectScreen(
                     currentPaneId = current.agent.paneId,
                     onStart = { cols, rows ->
                         if (profile != null && screen.terminalSession == null && !screen.terminalStarting) {
+                            screen.terminalStarting = true
+                            screen.terminalError = null
+                            val cwd = screen.terminalCwd.orEmpty()
+                            executor.execute {
+                                try {
+                                    val started = coreStartTerminal(profile, cwd, cols.toUInt(), rows.toUInt())
+                                    mainHandler.post {
+                                        screen.terminalSession = started
+                                        screen.terminalStarting = false
+                                        screen.terminalError = null
+                                    }
+                                } catch (e: Exception) {
+                                    mainHandler.post {
+                                        screen.terminalStarting = false
+                                        screen.terminalError = describe(context, e)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onReconnect = { cols, rows ->
+                        if (profile != null && !screen.terminalStarting) {
+                            screen.terminalSession?.closeSession()
+                            screen.terminalSession = null
                             screen.terminalStarting = true
                             screen.terminalError = null
                             val cwd = screen.terminalCwd.orEmpty()

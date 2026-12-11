@@ -57,6 +57,7 @@
     <string name="pair_button">Conectar</string>
     <string name="pair_button_pairing">Emparejando\u2026</string>
     <string name="pair_button_connecting">Conectando\u2026</string>
+    <string name="pair_cancel">Cancelar</string>
     <string name="pair_status_pairing">Emparejando — enviando la clave de este teléfono a %1$s\u2026</string>
     <string name="pair_status_accepted">Clave aceptada — conectando\u2026</string>
     <string name="pair_status_probing">Verificando la clave del host, después abrimos el puente\u2026</string>
@@ -183,6 +184,7 @@
     <!-- T36: el selector de paneles — la tira de la tarjeta abre la hoja con los paneles del espacio -->
     <string name="session_panes">Paneles</string>
     <string name="session_pane_shell">shell</string>
+    <string name="terminal_reconnect">Reconectar</string>
     <string name="terminal_new_tab">Nueva pestaña</string>
     <string name="cd_delete_tab">Eliminar pestaña</string>
     <string name="set_tab_delete_title">¿Eliminar esta pestaña?</string>
@@ -483,6 +485,8 @@
     <string name="dict_network_failed">El servicio de red del reconocedor falló — el motor en el dispositivo lo evita.</string>
     <string name="dict_busy">El reconocedor estaba ocupado — probá de nuevo en un momento.</string>
     <string name="dict_failed">El dictado falló (error de reconocedor %1$d).</string>
+    <string name="dict_language_unsupported">El reconocedor del teléfono no admite este idioma — el motor Whisper local lo evita.</string>
+    <string name="dict_audio_failed">No se pudo leer el micrófono — no se grabó nada.</string>
 
     <!-- Rechazos del emparejamiento -->
     <string name="pair_err_network">No se puede llegar a %1$s — revisá que los dos equipos estén en la misma red o que Tailscale esté conectado.</string>
@@ -553,7 +557,7 @@
     <string name="voz_engine_label">Motor de dictado</string>
     <string name="voz_engine_keyboard">Teclado del teléfono</string>
     <string name="voz_engine_keyboard_sub">Funciona hoy — no necesita modelo.</string>
-    <string name="voz_engine_whisper">Whisper local</string>
+    <string name="voz_engine_whisper">Whisper</string>
     <string name="voz_engine_whisper_sub">Graba y transcribe en este teléfono.</string>
     <string name="voz_engine_whisper_no_model">Descarga un modelo abajo — hasta entonces se usa el teclado.</string>
     <string name="voz_auto_send_label">Después del dictado</string>
