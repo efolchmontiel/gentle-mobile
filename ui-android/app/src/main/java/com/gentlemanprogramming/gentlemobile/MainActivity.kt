@@ -1420,6 +1420,38 @@ fun ConnectScreen(
         refreshSavedHosts()
     }
 
+    /** The tail of a cold-start restore: find the recorded pane in the
+     *  fresh snapshot and reopen it. The first snapshots after a connect
+     *  can come back empty while the host's workspace lane warms up, so
+     *  the match retries on a bounded budget; only after the last attempt
+     *  is the agent treated as gone, failing closed to the hosts list. */
+    fun finishRestore(restoring: LastSession, generation: Int, attemptsLeft: Int) {
+        val current = screen.ui as? UiState.Connected ?: return
+        if (screen.generation != generation) return
+        val connection = current.connection
+        executor.execute {
+            val agents = try {
+                connection.snapshot()?.agents.orEmpty()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            mainHandler.post {
+                if (screen.generation != generation) return@post
+                val agent = agents.firstOrNull { it.paneId == restoring.paneId }
+                when {
+                    agent != null -> {
+                        (screen.ui as? UiState.Connected)?.let { openAgentSession(it, agent) }
+                    }
+                    attemptsLeft > 1 -> mainHandler.postDelayed(
+                        { finishRestore(restoring, generation, attemptsLeft - 1) },
+                        RESTORE_SNAPSHOT_RETRY_MS,
+                    )
+                    else -> disconnectLive()
+                }
+            }
+        }
+    }
+
     // S18: app teardown releases the advisory lease — the composition is
     // the app's lifetime for the connect flow, so disposing it is the
     // last chance to hand the claim back.
@@ -2183,24 +2215,7 @@ fun ConnectScreen(
                                     restoring.host.equals(host.trim(), ignoreCase = true) &&
                                     restoring.port == port.trim()
                                 ) {
-                                    executor.execute {
-                                        val agents = try {
-                                            connection.snapshot()?.agents.orEmpty()
-                                        } catch (_: Exception) {
-                                            emptyList()
-                                        }
-                                        mainHandler.post {
-                                            if (screen.generation == generation) {
-                                                val current = screen.ui as? UiState.Connected
-                                                val agent = agents.firstOrNull { it.paneId == restoring.paneId }
-                                                if (current != null && agent != null) {
-                                                    openAgentSession(current, agent)
-                                                } else {
-                                                    disconnectLive()
-                                                }
-                                            }
-                                        }
-                                    }
+                                    finishRestore(restoring, generation, RESTORE_SNAPSHOT_TRIES)
                                 }
                             }
                         }
@@ -3250,6 +3265,12 @@ fun ConnectScreen(
  * connect path.
  */
 private const val POLL_INTERVAL_MS = 500L
+
+// A just-connected host can answer its first snapshots empty while the
+// workspace lane warms up, so the restore match retries briefly — bounded,
+// never a reconnect loop — before deciding the agent is gone.
+private const val RESTORE_SNAPSHOT_RETRY_MS = 500L
+private const val RESTORE_SNAPSHOT_TRIES = 20
 
 /** The advisory lease heartbeat cadence: matches the core's
  * LEASE_HEARTBEAT_INTERVAL_SECS, so a refresh always lands well before the
