@@ -573,6 +573,10 @@
     <string name="voz_test_local">Modelo local</string>
     <string name="voz_test_result_phone">Teléfono · %1$s</string>
     <string name="voz_test_result_local">Local · %1$s · %2$d ms</string>
+    <string name="voz_test_sub">Prueba el motor elegido arriba.</string>
+    <string name="voz_test_start">Iniciar la prueba</string>
+    <string name="voz_test_stop">Detener la prueba</string>
+    <string name="voz_test_hint">Lo que digas aparece aquí.</string>
     <string name="voz_models_label">Modelo local</string>
     <string name="voz_models_english">Inglés</string>
     <string name="voz_models_multilingual">Español · Multilingüe</string>
