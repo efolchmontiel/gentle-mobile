@@ -573,6 +573,10 @@
     <string name="voz_test_local">Local model</string>
     <string name="voz_test_result_phone">Phone · %1$s</string>
     <string name="voz_test_result_local">Local · %1$s · %2$d ms</string>
+    <string name="voz_test_sub">Tests the engine selected above.</string>
+    <string name="voz_test_start">Start the test</string>
+    <string name="voz_test_stop">Stop the test</string>
+    <string name="voz_test_hint">What you say appears here.</string>
     <string name="voz_models_label">Local model</string>
     <string name="voz_models_english">English</string>
     <string name="voz_models_multilingual">Spanish · Multilingual</string>

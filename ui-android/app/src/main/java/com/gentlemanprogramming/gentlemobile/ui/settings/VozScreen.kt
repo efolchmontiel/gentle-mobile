@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -96,15 +99,16 @@ fun VozScreen(
     val activeInstalled = activeModel != null && modelStatuses[activeModel.id] is ModelStatus.Installed
 
     var testState by remember { mutableStateOf<LocalDictationState>(LocalDictationState.Idle) }
-    var testResult by remember { mutableStateOf<String?>(null) }
+    var testText by remember { mutableStateOf("") }
+    var testSource by remember { mutableStateOf<TestTarget?>(null) }
     var testElapsed by remember { mutableStateOf(0L) }
     var confirmDelete by remember { mutableStateOf<WhisperModel?>(null) }
     var editingReplacement by remember { mutableStateOf<WordReplacement?>(null) }
 
-    // T58: the test transcription offers both paths — the phone's own
-    // recognizer and the local model — and each result says its source.
+    // T58: the test transcription drives whichever engine is selected —
+    // the phone's own recognizer or the local model — into one text area,
+    // and the meta line under it says which source produced the text.
     var phoneListening by remember { mutableStateOf(false) }
-    var phoneResult by remember { mutableStateOf<String?>(null) }
     var phoneError by remember { mutableStateOf<String?>(null) }
     var pendingTest by remember { mutableStateOf<VozTestPath?>(null) }
 
@@ -129,7 +133,8 @@ fun VozScreen(
             }
 
             override fun onFinal(text: String, elapsedMillis: Long) {
-                testResult = text
+                testText = text
+                testSource = TestTarget.LocalModel
                 testElapsed = elapsedMillis
             }
         }
@@ -141,11 +146,14 @@ fun VozScreen(
     }
     val phoneListener = remember(phoneEngine) {
         object : DictationEngine.Listener {
-            override fun onPartial(text: String) {}
+            override fun onPartial(text: String) {
+                testText = text
+            }
 
             override fun onFinal(text: String) {
                 phoneListening = false
-                phoneResult = text
+                testText = text
+                testSource = TestTarget.Phone
                 phoneError = null
             }
 
@@ -163,7 +171,8 @@ fun VozScreen(
             VozTestPath.PHONE -> {
                 if (granted) {
                     phoneListening = true
-                    phoneResult = null
+                    testText = ""
+                    testSource = null
                     phoneError = null
                     phoneEngine.start(phoneListener)
                 } else {
@@ -196,7 +205,8 @@ fun VozScreen(
             return
         }
         phoneListening = true
-        phoneResult = null
+        testText = ""
+        testSource = null
         phoneError = null
         phoneEngine.start(phoneListener)
     }
@@ -204,6 +214,17 @@ fun VozScreen(
     fun stopPhoneTest() {
         phoneEngine.stop()
         phoneListening = false
+    }
+
+    fun startLocalTest() {
+        testText = ""
+        testSource = null
+        if (hasMicPermission(context)) {
+            dictation.start(dictationListener)
+        } else {
+            pendingTest = VozTestPath.LOCAL
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
     Column(
@@ -285,59 +306,104 @@ fun VozScreen(
         Spacer(Modifier.height(12.dp))
         SectionLabel(stringResource(R.string.voz_test_label))
         Card {
-            TestRow(
-                label = if (phoneListening) {
-                    stringResource(R.string.voz_test_listening)
-                } else {
-                    stringResource(R.string.voz_test_phone)
+            val target = VozTester.target(settings.engine, activeInstalled)
+            val running = VozTester.running(target, phoneListening, testState)
+            OutlinedTextField(
+                value = testText,
+                onValueChange = {},
+                readOnly = true,
+                minLines = 3,
+                textStyle = LocalTextStyle.current.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = Air.COMMAND_SP.sp,
+                ),
+                placeholder = {
+                    Text(
+                        text = stringResource(R.string.voz_test_hint),
+                        color = p.muted,
+                        fontSize = 13.sp,
+                    )
                 },
-                enabled = true,
-                onClick = {
-                    if (phoneListening) stopPhoneTest() else startPhoneTest()
-                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
             )
-            phoneError?.let { Note(it) }
-            phoneResult?.let { text ->
-                ResultLine(
-                    if (text.isBlank()) stringResource(R.string.voz_test_empty)
-                    else stringResource(R.string.voz_test_result_phone, text),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Air.TOUCH_DP.dp),
+            ) {
+                val buttonCd = stringResource(
+                    if (running) R.string.voz_test_stop else R.string.voz_test_start,
                 )
-            }
-            Hairline()
-            val localEnabled = activeModelPath != null
-            TestRow(
-                label = when (testState) {
-                    is LocalDictationState.Listening -> stringResource(R.string.voz_test_listening)
-                    is LocalDictationState.Transcribing -> stringResource(R.string.voz_test_transcribing)
-                    else -> stringResource(R.string.voz_test_local)
-                },
-                enabled = localEnabled,
-                onClick = {
-                    when (testState) {
-                        is LocalDictationState.Listening -> dictation.stop(dictationListener)
-                        is LocalDictationState.Transcribing -> Unit
-                        else -> {
-                            if (hasMicPermission(context)) {
-                                dictation.start(dictationListener)
-                            } else {
-                                pendingTest = VozTestPath.LOCAL
-                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(Air.TOUCH_DP.dp)
+                        .clickable(enabled = target != TestTarget.LocalMissingModel) {
+                            when (target) {
+                                TestTarget.Phone ->
+                                    if (running) stopPhoneTest() else startPhoneTest()
+                                TestTarget.LocalModel -> when (testState) {
+                                    is LocalDictationState.Listening ->
+                                        dictation.stop(dictationListener)
+                                    is LocalDictationState.Transcribing -> Unit
+                                    else -> startLocalTest()
+                                }
+                                TestTarget.LocalMissingModel -> Unit
                             }
                         }
-                    }
-                },
-            )
-            if (!localEnabled) {
+                        .semantics { contentDescription = buttonCd },
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (running) R.drawable.ic_stop else R.drawable.ic_play,
+                        ),
+                        contentDescription = null,
+                        tint = if (target == TestTarget.LocalMissingModel) {
+                            p.textDisabled
+                        } else {
+                            p.accent
+                        },
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        testState is LocalDictationState.Transcribing ->
+                            stringResource(R.string.voz_test_transcribing)
+                        running -> stringResource(R.string.voz_test_listening)
+                        else -> stringResource(R.string.voz_test_sub)
+                    },
+                    color = p.muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            testSource?.let { source ->
+                Text(
+                    text = when (source) {
+                        TestTarget.LocalModel -> stringResource(
+                            R.string.voz_test_result,
+                            stringResource(R.string.voz_test_local),
+                            testElapsed,
+                        )
+                        else -> stringResource(R.string.voz_test_phone)
+                    },
+                    color = p.muted,
+                    fontSize = 13.sp,
+                )
+                if (testText.isBlank()) {
+                    Note(stringResource(R.string.voz_test_empty))
+                }
+            }
+            if (target == TestTarget.LocalMissingModel) {
                 Note(stringResource(R.string.voz_test_no_model))
             }
+            phoneError?.let { Note(it) }
             if (testState is LocalDictationState.Error) {
                 Note((testState as LocalDictationState.Error).message)
-            }
-            testResult?.let { text ->
-                ResultLine(
-                    if (text.isBlank()) stringResource(R.string.voz_test_empty)
-                    else stringResource(R.string.voz_test_result_local, text, testElapsed),
-                )
             }
         }
 
@@ -739,39 +805,6 @@ private fun ModelCard(
 }
 
 /** One test-transcription row: phone dictation or the local model. */
-@Composable
-private fun TestRow(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = Air.TOUCH_DP.dp)
-            .clickable(enabled = enabled, onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            color = if (enabled) p.accent else p.textDisabled,
-            fontSize = Air.ROW_NAME_SP.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-/** The test result line, in the command face — the source is already in the
- *  string, so the person knows which path produced it. */
-@Composable
-private fun ResultLine(text: String) {
-    Spacer(Modifier.height(4.dp))
-    Text(
-        text = text,
-        color = MaterialTheme.colorScheme.onBackground,
-        fontSize = Air.COMMAND_SP.sp,
-        fontFamily = FontFamily.Monospace,
-    )
-}
-
 @Composable
 private fun SectionLabel(text: String) {
     Text(
