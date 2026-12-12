@@ -864,6 +864,9 @@ fun ConnectScreen(
     // The session being restored on this cold start, if any: consumed by the
     // first successful connect, dropped by any deliberate navigation.
     var pendingRestore by remember { mutableStateOf<LastSession?>(null) }
+    // Why a restore failed, in the words the failure already carried —
+    // shown on the hosts list it lands on, cleared when the user acts.
+    var restoreNotice by remember { mutableStateOf<String?>(null) }
     // T57: the host whose menu is open, and the host being edited with its
     // typed name and address.
     var hostMenuTarget by remember { mutableStateOf<SavedHostEntry?>(null) }
@@ -1446,7 +1449,10 @@ fun ConnectScreen(
                         { finishRestore(restoring, generation, attemptsLeft - 1) },
                         RESTORE_SNAPSHOT_RETRY_MS,
                     )
-                    else -> disconnectLive()
+                    else -> {
+                        restoreNotice = context.getString(R.string.res_closed)
+                        disconnectLive()
+                    }
                 }
             }
         }
@@ -2136,6 +2142,9 @@ fun ConnectScreen(
                                 // the record is already cleared. Connecting
                                 // by hand shows the challenge as always.
                                 pendingRestore = null
+                                restoreNotice = outcome.v1.pinnedFingerprint
+                                    ?.let { context.getString(R.string.chal_pinned_differs, it) }
+                                    ?: context.getString(R.string.chal_verify)
                                 screen.ui = UiState.Hosts
                             } else {
                                 // Still the same attempt, paused for the human.
@@ -2230,11 +2239,17 @@ fun ConnectScreen(
                     if (screen.generation == generation) {
                         screen.machine.onRefused(message)
                     }
-                    // A failed restore lands on the hosts list, silently for
-                    // now; a failed manual attempt keeps its form and reason.
+                    // A failed restore lands on the hosts list carrying the
+                    // reason it already had; a failed manual attempt keeps
+                    // its form and reason.
                     val restoring = pendingRestore != null
                     pendingRestore = null
-                    screen.ui = if (restoring) UiState.Hosts else UiState.Failed(message)
+                    if (restoring) {
+                        restoreNotice = message
+                        screen.ui = UiState.Hosts
+                    } else {
+                        screen.ui = UiState.Failed(message)
+                    }
                 }
             }
         }
@@ -2246,6 +2261,7 @@ fun ConnectScreen(
     fun connectTo(entry: SavedHostEntry, restore: LastSession? = null) {
         disconnectLive()
         pendingRestore = restore
+        restoreNotice = null
         hostName = entry.name
         host = entry.host
         port = entry.port
@@ -2292,6 +2308,7 @@ fun ConnectScreen(
      *  from a live host disconnects it first, honestly. */
     fun openAddHost() {
         disconnectLive()
+        restoreNotice = null
         hostError = null
         portError = null
         userError = null
@@ -2956,6 +2973,15 @@ fun ConnectScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(4.dp))
+                restoreNotice?.let { notice ->
+                    Text(
+                        text = notice,
+                        color = LocalPalette.current.error,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (screen.hosts.isEmpty()) {
                     Text(
                         text = stringResource(R.string.hosts_empty),
