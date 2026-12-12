@@ -175,6 +175,10 @@ import com.gentlemanprogramming.gentlemobile.ui.approval.ApprovalRead
 import com.gentlemanprogramming.gentlemobile.ui.approval.ApprovalRisk
 import com.gentlemanprogramming.gentlemobile.ui.approval.ApprovalWaitTracker
 import com.gentlemanprogramming.gentlemobile.ui.sessions.HeldLease
+import com.gentlemanprogramming.gentlemobile.ui.sessions.LastSession
+import com.gentlemanprogramming.gentlemobile.ui.sessions.LastSessionStore
+import com.gentlemanprogramming.gentlemobile.ui.sessions.RestoreDecision
+import com.gentlemanprogramming.gentlemobile.ui.sessions.SessionRestore
 import com.gentlemanprogramming.gentlemobile.ui.AgentActivity
 import com.gentlemanprogramming.gentlemobile.ui.AgentRowModel
 import com.gentlemanprogramming.gentlemobile.R
@@ -853,6 +857,16 @@ fun ConnectScreen(
     // S24-4: the saved host list lives beside the last-used form: the form
     // prefill stays, and the list is what the app opens on.
     val hostsStore = remember { HostsStore(SharedPreferencesStore(context)) }
+    // The last-session record: written when a session opens, cleared on
+    // every deliberate exit, read once on a cold start to restore the
+    // terminal a process kill took away.
+    val lastSessionStore = remember { LastSessionStore(SharedPreferencesStore(context)) }
+    // The session being restored on this cold start, if any: consumed by the
+    // first successful connect, dropped by any deliberate navigation.
+    var pendingRestore by remember { mutableStateOf<LastSession?>(null) }
+    // Why a restore failed, in the words the failure already carried —
+    // shown on the hosts list it lands on, cleared when the user acts.
+    var restoreNotice by remember { mutableStateOf<String?>(null) }
     // T57: the host whose menu is open, and the host being edited with its
     // typed name and address.
     var hostMenuTarget by remember { mutableStateOf<SavedHostEntry?>(null) }
@@ -1092,6 +1106,17 @@ fun ConnectScreen(
             val generation = screen.generation
             val sessionUi = screen.sessions.getOrPut(agent.paneId) { SessionUi() }
             screen.ui = UiState.Session(connection, agent)
+            lastSessionStore.save(
+                LastSession(
+                    host = host.trim(),
+                    port = port.trim(),
+                    user = user.trim(),
+                    workspaceId = agent.workspaceId,
+                    paneId = agent.paneId,
+                    cwd = agent.cwd,
+                    agentName = agent.name,
+                ),
+            )
             // T48: the terminal is the only session view — a bare shell in
             // the agent's workspace folder, sized by the phone.
             screen.terminalSession = null
@@ -1369,6 +1394,10 @@ fun ConnectScreen(
         // S18: disconnecting releases any advisory lease this device holds —
         // a dead link must not keep a session claimed.
         releaseHeldLease(screen)
+        // A deliberate disconnect must never come back as a restored
+        // session on the next launch.
+        lastSessionStore.clear()
+        pendingRestore = null
     }
 
     /** T50: deleting a host removes the saved host and its own pin — and
@@ -1378,6 +1407,11 @@ fun ConnectScreen(
             disconnectLive()
         }
         hostsStore.remove(entry.host, entry.port)
+        lastSessionStore.load()?.let { record ->
+            if (record.host.equals(entry.host, ignoreCase = true) && record.port == entry.port.trim()) {
+                lastSessionStore.clear()
+            }
+        }
         val pinPath = File(context.filesDir, HostDeletion.pinFile(entry)).absolutePath
         executor.execute {
             try {
@@ -1387,6 +1421,41 @@ fun ConnectScreen(
         }
         deleteTarget = null
         refreshSavedHosts()
+    }
+
+    /** The tail of a cold-start restore: find the recorded pane in the
+     *  fresh snapshot and reopen it. The first snapshots after a connect
+     *  can come back empty while the host's workspace lane warms up, so
+     *  the match retries on a bounded budget; only after the last attempt
+     *  is the agent treated as gone, failing closed to the hosts list. */
+    fun finishRestore(restoring: LastSession, generation: Int, attemptsLeft: Int) {
+        val current = screen.ui as? UiState.Connected ?: return
+        if (screen.generation != generation) return
+        val connection = current.connection
+        executor.execute {
+            val agents = try {
+                connection.snapshot()?.agents.orEmpty()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            mainHandler.post {
+                if (screen.generation != generation) return@post
+                val agent = agents.firstOrNull { it.paneId == restoring.paneId }
+                when {
+                    agent != null -> {
+                        (screen.ui as? UiState.Connected)?.let { openAgentSession(it, agent) }
+                    }
+                    attemptsLeft > 1 -> mainHandler.postDelayed(
+                        { finishRestore(restoring, generation, attemptsLeft - 1) },
+                        RESTORE_SNAPSHOT_RETRY_MS,
+                    )
+                    else -> {
+                        restoreNotice = context.getString(R.string.res_closed)
+                        disconnectLive()
+                    }
+                }
+            }
+        }
     }
 
     // S18: app teardown releases the advisory lease — the composition is
@@ -2066,12 +2135,25 @@ fun ConnectScreen(
                 when (outcome) {
                     is ConnectOutcome.Challenge -> mainHandler.post {
                         if (screen.generation == generation) {
-                            // Still the same attempt, paused for the human.
-                            screen.ui = UiState.Challenge(
-                                fingerprint = outcome.v1.fingerprint,
-                                pinned = outcome.v1.pinnedFingerprint,
-                                keyBlob = outcome.v1.keyBlob,
-                            )
+                            if (pendingRestore != null) {
+                                // An unpinned or changed host key is never
+                                // accepted half-awake on an automatic
+                                // restore: fail closed to the hosts list —
+                                // the record is already cleared. Connecting
+                                // by hand shows the challenge as always.
+                                pendingRestore = null
+                                restoreNotice = outcome.v1.pinnedFingerprint
+                                    ?.let { context.getString(R.string.chal_pinned_differs, it) }
+                                    ?: context.getString(R.string.chal_verify)
+                                screen.ui = UiState.Hosts
+                            } else {
+                                // Still the same attempt, paused for the human.
+                                screen.ui = UiState.Challenge(
+                                    fingerprint = outcome.v1.fingerprint,
+                                    pinned = outcome.v1.pinnedFingerprint,
+                                    keyBlob = outcome.v1.keyBlob,
+                                )
+                            }
                         }
                     }
                     is ConnectOutcome.Connected -> {
@@ -2132,6 +2214,18 @@ fun ConnectScreen(
                                 // connection's life, doing nothing when the board
                                 // is closed or no agent is waiting.
                                 pollApprovals(screen, connection, generation)
+                                // A cold-start restore reopens its pane once the
+                                // connect it rode on reaches this host; an agent
+                                // gone from the snapshot fails closed back to the
+                                // hosts list (the record is already cleared).
+                                val restoring = pendingRestore
+                                pendingRestore = null
+                                if (restoring != null &&
+                                    restoring.host.equals(host.trim(), ignoreCase = true) &&
+                                    restoring.port == port.trim()
+                                ) {
+                                    finishRestore(restoring, generation, RESTORE_SNAPSHOT_TRIES)
+                                }
                             }
                         }
                         poll(screen, connection, generation)
@@ -2145,7 +2239,17 @@ fun ConnectScreen(
                     if (screen.generation == generation) {
                         screen.machine.onRefused(message)
                     }
-                    screen.ui = UiState.Failed(message)
+                    // A failed restore lands on the hosts list carrying the
+                    // reason it already had; a failed manual attempt keeps
+                    // its form and reason.
+                    val restoring = pendingRestore != null
+                    pendingRestore = null
+                    if (restoring) {
+                        restoreNotice = message
+                        screen.ui = UiState.Hosts
+                    } else {
+                        screen.ui = UiState.Failed(message)
+                    }
                 }
             }
         }
@@ -2154,8 +2258,10 @@ fun ConnectScreen(
     /** Open one saved host (S24-4): switching hosts disconnects the live one
      *  cleanly first — supervision stops, the foreground service stops, the
      *  pollers stop — then the same connect path runs for the tapped entry. */
-    fun connectTo(entry: SavedHostEntry) {
+    fun connectTo(entry: SavedHostEntry, restore: LastSession? = null) {
         disconnectLive()
+        pendingRestore = restore
+        restoreNotice = null
         hostName = entry.name
         host = entry.host
         port = entry.port
@@ -2172,12 +2278,37 @@ fun ConnectScreen(
         gated { connect(acceptChallenge = null, pair = null) }
     }
 
+    /** The one shot at restoring the session a process kill took away. The
+     *  record is cleared the moment the attempt starts (inside the connect
+     *  path), so a failed restore can never loop; only a reopened terminal
+     *  writes it back. A stale record is cleared without connecting
+     *  anywhere, and the connect rides the same biometric gate as any tap. */
+    LaunchedEffect(Unit) {
+        when (val decision = SessionRestore.decide(lastSessionStore.load(), hostsStore.load())) {
+            is RestoreDecision.Restore -> {
+                // A cold start has not visited Settings, so the gate's
+                // capability is still unknown here; it must be asked before
+                // the automatic connect, or the prompt would be skipped.
+                executor.execute {
+                    val capability = biometricDecision(context)
+                    mainHandler.post {
+                        biometricDecision = capability
+                        connectTo(decision.host, restore = decision.session)
+                    }
+                }
+            }
+            RestoreDecision.Stale -> lastSessionStore.clear()
+            RestoreDecision.None -> Unit
+        }
+    }
+
     /** Open the Pair/Connect screen from the host list (S24-4). The screen
      *  starts from the last-used form; a successful connection saves the
      *  host with its name. One live connection at a time: opening the form
      *  from a live host disconnects it first, honestly. */
     fun openAddHost() {
         disconnectLive()
+        restoreNotice = null
         hostError = null
         portError = null
         userError = null
@@ -2356,7 +2487,11 @@ fun ConnectScreen(
                         color = LocalPalette.current.accent,
                         fontSize = 20.sp,
                         modifier = Modifier
-                            .clickable { screen.ui = UiState.Hosts }
+                            .clickable {
+                                lastSessionStore.clear()
+                                pendingRestore = null
+                                screen.ui = UiState.Hosts
+                            }
                             .semantics { contentDescription = backToHosts }
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                     )
@@ -2838,6 +2973,15 @@ fun ConnectScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(4.dp))
+                restoreNotice?.let { notice ->
+                    Text(
+                        text = notice,
+                        color = LocalPalette.current.error,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 if (screen.hosts.isEmpty()) {
                     Text(
                         text = stringResource(R.string.hosts_empty),
@@ -3147,6 +3291,12 @@ fun ConnectScreen(
  * connect path.
  */
 private const val POLL_INTERVAL_MS = 500L
+
+// A just-connected host can answer its first snapshots empty while the
+// workspace lane warms up, so the restore match retries briefly — bounded,
+// never a reconnect loop — before deciding the agent is gone.
+private const val RESTORE_SNAPSHOT_RETRY_MS = 500L
+private const val RESTORE_SNAPSHOT_TRIES = 20
 
 /** The advisory lease heartbeat cadence: matches the core's
  * LEASE_HEARTBEAT_INTERVAL_SECS, so a refresh always lands well before the
